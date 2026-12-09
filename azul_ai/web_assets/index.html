@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f3eb" />
+    <title>Azul AI — Game table</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./config.js"></script>
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Azul AI home">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span>azul<span class="brand-ai">AI</span></span>
+        </a>
+        <div class="topbar-right">
+          <span id="recording-status" class="local-indicator"><span></span> Connecting…</span>
+        </div>
+      </header>
+
+      <main>
+        <section class="intro-row">
+          <div>
+            <p class="eyebrow">TWO PLAYER AZUL</p>
+            <h1>The game table</h1>
+            <p class="intro-copy">Play Azul against the heuristic or random baseline. Completed games are checked and saved for future agent training.</p>
+          </div>
+          <div class="rule-note"><span class="note-icon">i</span><span>Future bag draws stay hidden from the player view.</span></div>
+        </section>
+
+        <section class="setup-card" aria-labelledby="setup-title">
+          <div class="setup-heading">
+            <div>
+              <p class="eyebrow">NEW MATCH</p>
+              <h2 id="setup-title">Set up your table</h2>
+            </div>
+            <span class="setup-badge">5 factories · 2 players</span>
+          </div>
+          <form id="new-game-form" class="setup-form">
+            <label class="field">
+              <span>You play as</span>
+              <select id="human-seat">
+                <option value="0">Player 1</option>
+                <option value="1">Player 2</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>First player</span>
+              <select id="starting-player">
+                <option value="0">Player 1</option>
+                <option value="1">Player 2</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Opponent</span>
+              <select id="bot-choice"></select>
+            </label>
+            <button class="primary-button start-button" type="submit">
+              <span>Start game</span><span aria-hidden="true">↗</span>
+            </button>
+          </form>
+          <p class="recording-notice">Games are stored without a name or contact details. Incomplete and action-limited games are kept separate from completed training examples.</p>
+          <p id="setup-error" class="error-text" role="alert" hidden></p>
+        </section>
+
+        <section id="game-view" class="game-view" hidden>
+          <div class="game-heading">
+            <div class="round-label"><span class="round-dot"></span><span id="round-label">Round 1</span></div>
+            <div id="turn-banner" class="turn-banner">Your turn</div>
+            <button id="new-game-shortcut" class="quiet-button" type="button">New game <span aria-hidden="true">↗</span></button>
+          </div>
+
+          <div class="game-layout">
+            <aside class="supply-panel panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">SHARED SUPPLY</p>
+                  <h2>Factories &amp; center</h2>
+                </div>
+                <span class="turn-hint">Select a color</span>
+              </div>
+              <div id="factory-list" class="factory-list"></div>
+              <div class="supply-footnote"><span class="marker-token"></span> The first-player marker occupies a floor space when taken.</div>
+            </aside>
+
+            <section class="boards-panel panel">
+              <div class="panel-heading boards-heading">
+                <div>
+                  <p class="eyebrow">PLAYER BOARDS</p>
+                  <h2>Build your walls</h2>
+                </div>
+                <span id="action-count" class="action-count">0 actions</span>
+              </div>
+              <div id="player-boards" class="player-boards"></div>
+            </section>
+          </div>
+
+          <div class="lower-layout">
+            <section class="action-panel panel" aria-labelledby="action-title">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">YOUR MOVE</p>
+                  <h2 id="action-title">Choose a destination</h2>
+                </div>
+              </div>
+              <div id="move-instructions" class="move-instructions">Select a color from a factory or the center, then choose where to place it.</div>
+              <div id="selected-tile" class="selected-tile" hidden></div>
+              <div id="destination-list" class="destination-list"></div>
+              <div id="game-message" class="game-message" hidden></div>
+            </section>
+
+            <section class="history-panel panel" aria-labelledby="history-title">
+              <div class="panel-heading history-heading">
+                <div>
+                  <p class="eyebrow">MATCH LOG</p>
+                  <h2 id="history-title">Recent turns</h2>
+                </div>
+              </div>
+              <ol id="history-list" class="history-list"></ol>
+            </section>
+          </div>
+        </section>
+
+        <footer class="footer-note">
+          <span>Azul AI</span><span>Moves are saved privately for replay</span><span>Future tile draws stay hidden</span>
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>

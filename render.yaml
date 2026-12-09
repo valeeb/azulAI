@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: azul-ai-api-valeeb
+    runtime: python
+    plan: free
+    buildCommand: pip install .
+    startCommand: azul-ai serve --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/meta
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: SUPABASE_URL
+        value: https://deotcienpglaadpqbgod.supabase.co
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: AZUL_ALLOWED_ORIGINS
+        value: https://valeeb.github.io,http://localhost:8000,http://127.0.0.1:8000
