@@ -1,0 +1,205 @@
+name: Train Azul agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Seed for the training run
+        required: true
+        type: string
+        default: "20261210"
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: azul-agent-training
+  cancel-in-progress: false
+
+jobs:
+  warm-start:
+    name: Clone heuristic and start PPO
+    runs-on: ubuntu-latest
+    timeout-minutes: 295
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      AZUL_SEED: ${{ inputs.seed }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install trainer
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install '.[train]'
+
+      - name: Clone heuristic play
+        run: |
+          mkdir -p checkpoints outputs
+          python -m azul_ai.imitation pretrain \
+            --checkpoint checkpoints/azul-agent-bc.pt \
+            --games 10000 \
+            --epochs 4 \
+            --batch-size 1024 \
+            --seed "$AZUL_SEED" \
+            --max-collection-seconds 2400 \
+            --torch-threads 1 | tee outputs/behavior-cloning.log
+
+      - name: Measure warm-start against heuristic
+        run: |
+          python -m azul_ai evaluate \
+            --agent-a checkpoint \
+            --checkpoint-a checkpoints/azul-agent-bc.pt \
+            --agent-b heuristic \
+            --games 200 \
+            --seed 7000000 > outputs/behavior-cloning-vs-heuristic.json
+          cat outputs/behavior-cloning-vs-heuristic.json
+
+      - name: Continue with PPO
+        run: |
+          python -m azul_ai.imitation train-ppo \
+            --initial-checkpoint checkpoints/azul-agent-bc.pt \
+            --checkpoint checkpoints/azul-agent-ppo.pt \
+            --seconds 12600 \
+            --games-per-update 32 \
+            --seed "$AZUL_SEED" \
+            --self-play-fraction 0.4 \
+            --checkpoint-opponent-fraction 0.2 \
+            --torch-threads 1 | tee outputs/ppo-stage-1.log
+
+      - name: Cache resumable checkpoints for the next runner
+        uses: actions/cache/save@v4
+        with:
+          path: checkpoints
+          key: azul-agent-${{ github.run_id }}-${{ github.run_attempt }}-stage-1
+
+  finish-training:
+    name: Resume PPO and evaluate
+    needs: warm-start
+    runs-on: ubuntu-latest
+    timeout-minutes: 295
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      AZUL_SEED: ${{ inputs.seed }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install trainer
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install '.[train]'
+
+      - name: Restore checkpoints from stage one
+        uses: actions/cache/restore@v4
+        with:
+          path: checkpoints
+          key: azul-agent-${{ github.run_id }}-${{ github.run_attempt }}-stage-1
+
+      - name: Check restored checkpoints
+        run: |
+          test -s checkpoints/azul-agent-bc.pt
+          test -s checkpoints/azul-agent-ppo.pt
+          mkdir -p outputs
+
+      - name: Continue with PPO
+        run: |
+          python -m azul_ai.imitation train-ppo \
+            --initial-checkpoint checkpoints/azul-agent-ppo.pt \
+            --checkpoint checkpoints/azul-agent-ppo.pt \
+            --seconds 15000 \
+            --games-per-update 32 \
+            --seed "$AZUL_SEED" \
+            --self-play-fraction 0.4 \
+            --checkpoint-opponent-fraction 0.2 \
+            --torch-threads 1 | tee outputs/ppo-stage-2.log
+
+      - name: Evaluate both policies on held-out paired seeds
+        run: |
+          python -m azul_ai evaluate \
+            --agent-a checkpoint \
+            --checkpoint-a checkpoints/azul-agent-bc.pt \
+            --agent-b heuristic \
+            --games 400 \
+            --seed 7000000 > outputs/behavior-cloning-vs-heuristic.json
+          python -m azul_ai evaluate \
+            --agent-a checkpoint \
+            --checkpoint-a checkpoints/azul-agent-ppo.pt \
+            --agent-b heuristic \
+            --games 400 \
+            --seed 7000000 > outputs/ppo-vs-heuristic.json
+          python -m azul_ai evaluate \
+            --agent-a checkpoint \
+            --checkpoint-a checkpoints/azul-agent-ppo.pt \
+            --agent-b checkpoint \
+            --checkpoint-b checkpoints/azul-agent-bc.pt \
+            --games 400 \
+            --seed 9000000 > outputs/ppo-vs-behavior-cloning.json
+          cat outputs/behavior-cloning-vs-heuristic.json
+          cat outputs/ppo-vs-heuristic.json
+          cat outputs/ppo-vs-behavior-cloning.json
+
+      - name: Keep the stronger checkpoint and summarize results
+        run: |
+          python - <<'PY'
+          import json
+          import shutil
+          from pathlib import Path
+
+          outputs = Path("outputs")
+          bc_vs_heuristic = json.loads((outputs / "behavior-cloning-vs-heuristic.json").read_text())
+          ppo_vs_heuristic = json.loads((outputs / "ppo-vs-heuristic.json").read_text())
+          ppo_vs_bc = json.loads((outputs / "ppo-vs-behavior-cloning.json").read_text())
+          interval = ppo_vs_bc.get("outcome_ci95")
+          ppo_clearly_beats_bc = (
+              interval is not None
+              and interval[0] > 0.0
+              and ppo_vs_bc.get("truncations", 0) == 0
+          )
+          selected = "ppo" if ppo_clearly_beats_bc else "behavior_cloning"
+          source = (
+              Path("checkpoints/azul-agent-ppo.pt")
+              if ppo_clearly_beats_bc
+              else Path("checkpoints/azul-agent-bc.pt")
+          )
+          shutil.copyfile(source, "checkpoints/azul-agent-selected.pt")
+          report = {
+              "seed": int(__import__("os").environ["AZUL_SEED"]),
+              "paired_seeds_per_matchup": 400,
+              "selected_policy": selected,
+              "selection_rule": "Select PPO only when its paired 95% outcome interval against the behavior-cloned policy is entirely above zero and no games truncate; otherwise retain the cloned heuristic policy.",
+              "behavior_cloning_vs_heuristic": bc_vs_heuristic,
+              "ppo_vs_heuristic": ppo_vs_heuristic,
+              "ppo_vs_behavior_cloning": ppo_vs_bc,
+          }
+          (outputs / "training-results.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Upload final agent and evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: azul-agent-${{ github.run_id }}
+          path: |
+            checkpoints/azul-agent-selected.pt
+            outputs/training-results.json
+            outputs/ppo-stage-2.log
+          retention-days: 30
+          if-no-files-found: error
