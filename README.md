@@ -104,9 +104,10 @@ Load a trained checkpoint so it can be selected as your opponent in the table:
 
 The server prints its local URL, normally http://127.0.0.1:8000. In the page,
 choose your seat and starting player, select a color from a factory or the
-center, then choose a pattern line or send the tiles to your floor. The page
-shows both walls, pattern lines, floor tiles, scores, factories, center, and
-the recent turn log. Public web games use server-generated seeds and never send
+center, then tap a pattern row on your board or send the tiles to your floor.
+The row controls show how many spaces are filled. The page adapts to phone
+screens and shows both walls, pattern lines, floor tiles, scores, factories,
+center, and the recent turn log. Public web games use server-generated seeds and never send
 the bag, discard pile, seed, or random-number state to the browser. The page
 uses the standard library server and bundled assets; PyTorch is needed only
 when loading or training a learned checkpoint.
