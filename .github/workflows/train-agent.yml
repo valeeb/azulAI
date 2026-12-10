@@ -40,7 +40,8 @@ jobs:
       - name: Install trainer
         run: |
           python -m pip install --upgrade pip
-          python -m pip install '.[train]'
+          python -m pip install .
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.0'
 
       - name: Clone heuristic play
         run: |
@@ -69,7 +70,7 @@ jobs:
           python -m azul_ai.imitation train-ppo \
             --initial-checkpoint checkpoints/azul-agent-bc.pt \
             --checkpoint checkpoints/azul-agent-ppo.pt \
-            --seconds 12600 \
+            --seconds 16200 \
             --games-per-update 32 \
             --seed "$AZUL_SEED" \
             --self-play-fraction 0.4 \
@@ -105,7 +106,8 @@ jobs:
       - name: Install trainer
         run: |
           python -m pip install --upgrade pip
-          python -m pip install '.[train]'
+          python -m pip install .
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.0'
 
       - name: Restore checkpoints from stage one
         uses: actions/cache/restore@v4
@@ -124,7 +126,7 @@ jobs:
           python -m azul_ai.imitation train-ppo \
             --initial-checkpoint checkpoints/azul-agent-ppo.pt \
             --checkpoint checkpoints/azul-agent-ppo.pt \
-            --seconds 15000 \
+            --seconds 16200 \
             --games-per-update 32 \
             --seed "$AZUL_SEED" \
             --self-play-fraction 0.4 \
