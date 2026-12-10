@@ -10,6 +10,9 @@
     bot: document.getElementById("bot-choice"),
     setupError: document.getElementById("setup-error"),
     gameView: document.getElementById("game-view"),
+    gameError: document.getElementById("game-error"),
+    supplyPanel: document.getElementById("supply-panel"),
+    boardsPanel: document.getElementById("boards-panel"),
     round: document.getElementById("round-label"),
     turn: document.getElementById("turn-banner"),
     factoryList: document.getElementById("factory-list"),
@@ -22,12 +25,16 @@
     history: document.getElementById("history-list"),
     newGameShortcut: document.getElementById("new-game-shortcut"),
     recordingStatus: document.getElementById("recording-status"),
+    retryConnection: document.getElementById("retry-connection"),
+    historyPanel: document.getElementById("history-panel"),
   };
 
   let metadata = null;
   let gameState = null;
   let selection = null;
   let busy = false;
+  let startingGame = false;
+  let initializing = false;
 
   function colorClass(color) {
     return "tile-" + color;
@@ -38,24 +45,71 @@
   }
 
   async function requestJson(path, options) {
-    const response = await fetch(`${apiBase}${path}`, options || {});
-    let payload;
+    const controller = new AbortController();
+    const timeoutMs = path === "/api/meta" ? 120000 : 30000;
+    const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
     try {
-      payload = await response.json();
+      const response = await fetch(`${apiBase}${path}`, {
+        ...(options || {}),
+        signal: controller.signal,
+      });
+      let payload;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        const parseError = new Error("The game server returned an unreadable response. It may still be waking up; retry in a moment.");
+        parseError.status = response.status;
+        parseError.transient = response.status >= 500;
+        throw parseError;
+      }
+      if (!response.ok) {
+        const requestError = new Error(payload.error || "The request could not be completed.");
+        requestError.status = response.status;
+        requestError.transient = [502, 503, 504].includes(response.status);
+        throw requestError;
+      }
+      return payload;
     } catch (error) {
-      throw new Error("The game server did not return JSON. It may be waking up; wait a moment and retry.");
-    }
-    if (!response.ok) {
-      const error = new Error(payload.error || "The request could not be completed.");
-      error.status = response.status;
+      if (error.name === "AbortError") {
+        const timeoutError = new Error("The game server took too long to respond. It may still be waking up; retry in a moment.");
+        timeoutError.transient = false;
+        throw timeoutError;
+      }
+      if (error instanceof TypeError) {
+        const networkError = new Error("Could not reach the game server. It may be waking up or temporarily offline; retry in a moment.");
+        networkError.transient = true;
+        throw networkError;
+      }
       throw error;
+    } finally {
+      window.clearTimeout(timeout);
     }
-    return payload;
+  }
+
+  function delay(milliseconds) {
+    return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+  }
+
+  function isPhoneLayout() {
+    return window.matchMedia("(max-width: 760px)").matches;
+  }
+
+  function setConnectionStatus(message, state) {
+    const dot = elements.recordingStatus.querySelector("span");
+    elements.recordingStatus.replaceChildren(dot, document.createTextNode(message));
+    elements.recordingStatus.dataset.state = state || "ready";
+    elements.recordingStatus.classList.toggle("recording-disabled", state === "warning" || state === "error");
   }
 
   function setError(message) {
-    elements.setupError.textContent = message || "";
-    elements.setupError.hidden = !message;
+    const setupMessage = !gameState ? message : "";
+    const gameMessage = gameState ? message : "";
+    elements.setupError.textContent = setupMessage || "";
+    elements.setupError.hidden = !setupMessage;
+    if (elements.gameError) {
+      elements.gameError.textContent = gameMessage || "";
+      elements.gameError.hidden = !gameMessage;
+    }
   }
 
   function legalFor(source, color) {
@@ -117,7 +171,8 @@
     return `<div class="wall-grid" aria-label="Five by five wall">${cells.join("")}</div>`;
   }
 
-  function renderPatternLines(player) {
+  function renderPatternLines(player, interactive) {
+    const selectedActions = selection ? legalFor(selection.source, selection.color) : [];
     return player.pattern_lines
       .map((line, rowIndex) => {
         const slots = [];
@@ -129,7 +184,18 @@
             slots.push(`<span class="line-slot" aria-hidden="true"></span>`);
           }
         }
-        return `<div class="pattern-row"><span class="line-label">${rowIndex + 1}</span><div class="line-slots">${slots.join("")}</div></div>`;
+        const legal = selectedActions.some((action) => action.destination === rowIndex);
+        const enabled = interactive && gameState.human_turn && !busy && Boolean(selection) && legal;
+        const rowClasses = ["pattern-row"];
+        if (interactive) rowClasses.push("pattern-row-button");
+        if (enabled) rowClasses.push("available");
+        const countLabel = `${line.tiles.length}/${line.capacity}`;
+        const contents = `<span class="line-label">${rowIndex + 1}</span><span class="line-slots">${slots.join("")}</span><span class="line-capacity">${countLabel}</span>`;
+        if (!interactive) return `<div class="${rowClasses.join(" ")}" aria-label="Pattern line ${rowIndex + 1}, ${countLabel} spaces filled">${contents}</div>`;
+        const description = enabled
+          ? `Place selected tiles on pattern line ${rowIndex + 1}, ${countLabel} spaces filled`
+          : `Pattern line ${rowIndex + 1}, ${countLabel} spaces filled${selection && !legal ? ", unavailable for this color" : ""}`;
+        return `<button type="button" class="${rowClasses.join(" ")}" data-destination="${rowIndex}" aria-label="${description}" title="${description}" ${enabled ? "" : "disabled"}>${contents}</button>`;
       })
       .join("");
   }
@@ -170,7 +236,8 @@
         if (winnerSet.has(player.index)) classes.push("winner-player");
         const role = player.is_human ? "You" : titleCase(gameState.bot_name);
         const starter = gameState.starting_player === player.index ? " · starts" : "";
-        return `<article class="${classes.join(" ")}"><div class="player-card-heading"><div class="player-label">Player ${player.index + 1}<span class="player-role">${role}${starter}</span></div><div class="player-score">${player.score}<small>pts</small></div></div><div class="board-main"><div><p class="board-subtitle">Wall</p>${renderWall(player)}</div><div><p class="board-subtitle">Pattern lines</p><div class="line-list">${renderPatternLines(player)}</div></div></div>${renderFloor(player)}</article>`;
+        const interactive = player.is_human;
+        return `<article class="${classes.join(" ")}"><div class="player-card-heading"><div class="player-label">Player ${player.index + 1}<span class="player-role">${role}${starter}</span></div><div class="player-score">${player.score}<small>pts</small></div></div><div class="board-main"><div><p class="board-subtitle">Wall</p>${renderWall(player)}</div><div><p class="board-subtitle">Pattern lines</p><div class="line-list">${renderPatternLines(player, interactive)}</div></div></div>${renderFloor(player)}</article>`;
       })
       .join("");
   }
@@ -193,18 +260,11 @@
     }
 
     const disabled = !gameState.human_turn || busy || !selection;
-    const lineButtons = currentPlayer.pattern_lines
-      .map((line, rowIndex) => {
-        const legal = selectedActions.some((action) => action.destination === rowIndex);
-        const enabled = !disabled && legal;
-        return `<button type="button" class="destination-button ${enabled ? "available" : ""}" data-destination="${rowIndex}" ${enabled ? "" : "disabled"}><strong>Line ${rowIndex + 1}</strong><span>${line.tiles.length}/${line.capacity}</span></button>`;
-      })
-      .join("");
     const floorLegal = selectedActions.some((action) => action.destination === 5);
     const floorEnabled = !disabled && floorLegal;
     const floorCount = currentPlayer.floor_tiles.length + (currentPlayer.marker_on_floor ? 1 : 0);
-    const floorButton = `<button type="button" class="destination-button floor-target ${floorEnabled ? "available" : ""}" data-destination="5" ${floorEnabled ? "" : "disabled"}><strong>Send to floor</strong><span>${Math.min(floorCount, 7)}/7 spaces filled</span></button>`;
-    elements.destinations.innerHTML = lineButtons + floorButton;
+    const floorButton = `<button type="button" class="destination-button floor-target ${floorEnabled ? "available" : ""}" data-destination="5" ${floorEnabled ? "" : "disabled"}><strong>Send picked tiles to floor</strong><span>${Math.min(floorCount, 7)}/7 spaces filled</span></button>`;
+    elements.destinations.innerHTML = floorButton;
   }
 
   function renderHistory() {
@@ -270,12 +330,13 @@
     }
     elements.turn.textContent = "Your turn";
     elements.instructions.textContent = selection
-      ? "Choose a legal pattern line or send the picked tiles to the floor."
-      : "Select a color from a factory or the center, then choose where to place it.";
+      ? "Tap a green row on your board to place the tiles, or send them to the floor."
+      : "Select a color from a factory or the center, then tap a pattern row on your board.";
   }
 
   function render() {
     if (!gameState || !metadata) return;
+    document.body.classList.add("game-active");
     elements.gameView.hidden = false;
     renderStatus();
     renderSupply();
@@ -286,10 +347,12 @@
 
   async function startGame(event) {
     event.preventDefault();
+    if (!metadata || startingGame) return;
+    startingGame = true;
     setError("");
     const submitButton = elements.form.querySelector("button[type='submit']");
     submitButton.disabled = true;
-    submitButton.textContent = "Starting…";
+    submitButton.innerHTML = '<span>Starting…</span>';
     selection = null;
     try {
       const payload = await requestJson("/api/games", {
@@ -308,7 +371,8 @@
     } catch (error) {
       setError(error.message);
     } finally {
-      submitButton.disabled = false;
+      startingGame = false;
+      submitButton.disabled = !metadata;
       submitButton.innerHTML = '<span>Start game</span><span aria-hidden="true">↗</span>';
     }
   }
@@ -319,21 +383,41 @@
       (candidate) => candidate.destination === destination
     );
     if (!action) return;
+    const previousState = gameState;
+    let moveCompleted = false;
     busy = true;
+    setError("");
     render();
     try {
-      gameState = await requestJson(`/api/games/${gameState.game_id}/actions`, {
+      const postAction = () => requestJson(`/api/games/${previousState.game_id}/actions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(action),
       });
+      try {
+        gameState = await postAction();
+      } catch (error) {
+        if (!error.transient && error.status !== 404) throw error;
+        const refreshedState = await requestJson(`/api/games/${previousState.game_id}`);
+        if (refreshedState.total_actions > previousState.total_actions) {
+          gameState = refreshedState;
+        } else if (refreshedState.total_actions === previousState.total_actions) {
+          gameState = await postAction();
+        } else {
+          throw new Error("The saved match is older than this page. Reload the page to continue from its latest saved state.");
+        }
+      }
       selection = null;
       localStorage.setItem(gameStorageKey, gameState.game_id);
+      moveCompleted = true;
     } catch (error) {
       setError(error.message);
     } finally {
       busy = false;
       render();
+      if (moveCompleted && isPhoneLayout()) {
+        elements.supplyPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     }
   }
 
@@ -346,8 +430,9 @@
     } catch (error) {
       if (error.status === 404) {
         localStorage.removeItem(gameStorageKey);
+        setError("Your saved match could not be found. Start a new game to continue.");
       } else {
-        setError(`Could not reconnect to your saved game. ${error.message}`);
+        throw new Error(`Could not reconnect to your saved game. ${error.message}`);
       }
     }
   }
@@ -363,6 +448,13 @@
       selection = next;
     }
     render();
+    if (selection && isPhoneLayout()) {
+      elements.boardsPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
+  elements.boards.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-destination]");
+    if (button && !button.disabled) playAction(Number(button.dataset.destination));
   });
   elements.destinations.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-destination]");
@@ -372,13 +464,42 @@
     elements.form.requestSubmit();
   });
 
+  async function loadMetadata() {
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await requestJson("/api/meta");
+      } catch (error) {
+        lastError = error;
+        if (!error.transient || attempt === 2) break;
+        setConnectionStatus(`Waking game server… retry ${attempt + 1}/2`, "connecting");
+        await delay(attempt === 0 ? 1500 : 3500);
+      }
+    }
+    throw lastError;
+  }
+
   async function initialize() {
+    if (initializing) return;
+    initializing = true;
+    elements.retryConnection.hidden = true;
+    elements.form.querySelector("button[type='submit']").disabled = true;
+    elements.bot.disabled = true;
+    setError("");
+    setConnectionStatus("Connecting…", "connecting");
+    const wakingTimer = window.setTimeout(() => {
+      if (elements.recordingStatus.textContent === "Connecting…") {
+        setConnectionStatus("Waking game server…", "connecting");
+      }
+    }, 5000);
+    let metadataLoaded = false;
     try {
-      metadata = await requestJson("/api/meta");
-      elements.recordingStatus.textContent = metadata.recording_enabled
-        ? "Games saved privately"
-        : "Game recording not configured";
-      elements.recordingStatus.classList.toggle("recording-disabled", !metadata.recording_enabled);
+      metadata = await loadMetadata();
+      metadataLoaded = true;
+      setConnectionStatus(
+        metadata.recording_enabled ? "Games saved privately" : "Game recording not configured",
+        metadata.recording_enabled ? "ready" : "warning"
+      );
       elements.bot.innerHTML = metadata.bots
         .map((bot) => {
           const label = bot === "checkpoint" ? "Trained checkpoint" : titleCase(bot);
@@ -386,10 +507,23 @@
         })
         .join("");
       elements.bot.value = metadata.default_bot;
+      elements.bot.disabled = false;
       await restoreGame();
     } catch (error) {
       setError(error.message);
+      setConnectionStatus("Connection needs attention", "error");
+      elements.retryConnection.hidden = false;
+    } finally {
+      if (metadataLoaded) elements.form.querySelector("button[type='submit']").disabled = false;
+      window.clearTimeout(wakingTimer);
+      initializing = false;
     }
+  }
+
+  elements.retryConnection.addEventListener("click", initialize);
+
+  if (elements.historyPanel) {
+    elements.historyPanel.open = !isPhoneLayout();
   }
 
   initialize();

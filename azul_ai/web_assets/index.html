@@ -17,7 +17,8 @@
           <span>azul<span class="brand-ai">AI</span></span>
         </a>
         <div class="topbar-right">
-          <span id="recording-status" class="local-indicator"><span></span> Connecting…</span>
+          <span id="recording-status" class="local-indicator" role="status" aria-live="polite" data-state="connecting"><span aria-hidden="true"></span> Connecting…</span>
+          <button id="retry-connection" class="retry-button" type="button" hidden>Retry</button>
         </div>
       </header>
 
@@ -56,9 +57,11 @@
             </label>
             <label class="field">
               <span>Opponent</span>
-              <select id="bot-choice"></select>
+              <select id="bot-choice" disabled>
+                <option value="">Connecting to server…</option>
+              </select>
             </label>
-            <button class="primary-button start-button" type="submit">
+            <button class="primary-button start-button" type="submit" disabled>
               <span>Start game</span><span aria-hidden="true">↗</span>
             </button>
           </form>
@@ -72,9 +75,10 @@
             <div id="turn-banner" class="turn-banner">Your turn</div>
             <button id="new-game-shortcut" class="quiet-button" type="button">New game <span aria-hidden="true">↗</span></button>
           </div>
+          <p id="game-error" class="error-text game-error" role="alert" hidden></p>
 
           <div class="game-layout">
-            <aside class="supply-panel panel">
+            <aside id="supply-panel" class="supply-panel panel">
               <div class="panel-heading">
                 <div>
                   <p class="eyebrow">SHARED SUPPLY</p>
@@ -86,7 +90,7 @@
               <div class="supply-footnote"><span class="marker-token"></span> The first-player marker occupies a floor space when taken.</div>
             </aside>
 
-            <section class="boards-panel panel">
+            <section id="boards-panel" class="boards-panel panel">
               <div class="panel-heading boards-heading">
                 <div>
                   <p class="eyebrow">PLAYER BOARDS</p>
@@ -103,24 +107,25 @@
               <div class="panel-heading">
                 <div>
                   <p class="eyebrow">YOUR MOVE</p>
-                  <h2 id="action-title">Choose a destination</h2>
+                  <h2 id="action-title">Floor option</h2>
                 </div>
               </div>
-              <div id="move-instructions" class="move-instructions">Select a color from a factory or the center, then choose where to place it.</div>
+              <div id="move-instructions" class="move-instructions">Select a color, then tap a pattern row on your board.</div>
               <div id="selected-tile" class="selected-tile" hidden></div>
               <div id="destination-list" class="destination-list"></div>
               <div id="game-message" class="game-message" hidden></div>
             </section>
 
-            <section class="history-panel panel" aria-labelledby="history-title">
-              <div class="panel-heading history-heading">
+            <details id="history-panel" class="history-panel panel">
+              <summary class="panel-heading history-heading">
                 <div>
                   <p class="eyebrow">MATCH LOG</p>
                   <h2 id="history-title">Recent turns</h2>
                 </div>
-              </div>
+                <span class="history-toggle" aria-hidden="true">⌄</span>
+              </summary>
               <ol id="history-list" class="history-list"></ol>
-            </section>
+            </details>
           </div>
         </section>
 
