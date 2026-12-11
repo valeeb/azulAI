@@ -107,6 +107,7 @@
 
   function openNewGameSetup() {
     if (!gameState || startingGame || busy) return;
+    setError("");
     setNewGameSetupOpen(true);
     elements.setupCard.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -124,8 +125,9 @@
   }
 
   function setError(message) {
-    const setupMessage = !gameState ? message : "";
-    const gameMessage = gameState ? message : "";
+    const setupIsOpen = document.body.classList.contains("new-game-setup-open");
+    const setupMessage = !gameState || setupIsOpen ? message : "";
+    const gameMessage = gameState && !setupIsOpen ? message : "";
     elements.setupError.textContent = setupMessage || "";
     elements.setupError.hidden = !setupMessage;
     if (elements.gameError) {
