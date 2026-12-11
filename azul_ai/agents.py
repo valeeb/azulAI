@@ -10,6 +10,7 @@ from .game import (
     FLOOR_DESTINATION,
     FLOOR_PENALTIES,
     GameState,
+    StepResult,
     Action,
     legal_actions,
     placement_score,
@@ -144,6 +145,13 @@ class HeuristicAgent:
                     opponent_help[key] = useful_for_opponent
             value -= 0.10 * useful_for_opponent
         return value
+
+
+def observe_transition(agent: Agent, before: GameState, result: StepResult) -> None:
+    """Deliver a public move event to agents that maintain history."""
+    observer = getattr(agent, "observe_transition", None)
+    if observer is not None:
+        observer(before, result)
 
 
 def choose_action(agent: Agent, state: GameState) -> Action:

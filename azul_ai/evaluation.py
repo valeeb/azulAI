@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, List, Optional, Sequence, Tuple
 
-from .agents import Agent
+from .agents import Agent, observe_transition
 from .game import Action, GameResult, GameState, legal_actions, new_game, step
 
 
@@ -62,7 +62,11 @@ def play_game(
         if action not in available:
             raise ValueError("agent returned an action that is not legal")
         actions.append(action)
-        state = step(state, action).state
+        transition = step(state, action)
+        observe_transition(agents[0], state, transition)
+        if agents[1] is not agents[0]:
+            observe_transition(agents[1], state, transition)
+        state = transition.state
     return GameRecord(
         seed=seed,
         starting_player=starting_player,
