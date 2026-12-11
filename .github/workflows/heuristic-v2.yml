@@ -1,0 +1,184 @@
+name: Tune strategic Azul heuristic
+
+on:
+  push:
+    branches:
+      - train/heuristic-v2-20261211
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: azul-strategic-heuristic-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  OMP_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+  AZUL_SEED: "20261211"
+  PREVIOUS_RUN: "48487827604"
+
+jobs:
+  tune-first:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[start-heuristic-v2]')
+    name: Tune heuristic, stage 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 295
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Install project
+        run: python -m pip install .
+      - name: Download the previous trained policy
+        id: prior
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: azul-agent-48487827604
+          path: previous-agent
+          repository: ${{ github.repository }}
+          run-id: 48487827604
+          github-token: ${{ github.token }}
+      - name: Install the optional policy runtime
+        id: torch
+        if: steps.prior.outcome == 'success'
+        continue-on-error: true
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.0'
+      - name: Tune and checkpoint
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p outputs
+          checkpoint_args=()
+          if [[ -s previous-agent/checkpoints/azul-agent-selected.pt ]] && [[ '${{ steps.torch.outcome }}' == 'success' ]]; then
+            checkpoint_args=(--checkpoint previous-agent/checkpoints/azul-agent-selected.pt)
+          fi
+          python -m azul_ai.tune_heuristic train \
+            --state outputs/tuning-state.json \
+            --best outputs/tuned-candidate.json \
+            --seconds 16200 --seed "$AZUL_SEED" "${checkpoint_args[@]}" \
+            | tee outputs/stage-1.log
+      - name: Save resumable state
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: azul-heuristic-v2-stage1-${{ github.run_id }}
+          path: outputs/
+          retention-days: 30
+          if-no-files-found: warn
+
+  tune-finish:
+    name: Resume, select and evaluate
+    needs: tune-first
+    runs-on: ubuntu-latest
+    timeout-minutes: 295
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Install project
+        run: python -m pip install .
+      - name: Restore stage 1
+        uses: actions/download-artifact@v4
+        with:
+          name: azul-heuristic-v2-stage1-${{ github.run_id }}
+          path: outputs
+      - name: Download the previous trained policy
+        id: prior
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: azul-agent-48487827604
+          path: previous-agent
+          repository: ${{ github.repository }}
+          run-id: 48487827604
+          github-token: ${{ github.token }}
+      - name: Install the optional policy runtime
+        id: torch
+        if: steps.prior.outcome == 'success'
+        continue-on-error: true
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.0'
+      - name: Resume tuning
+        shell: bash
+        run: |
+          set -o pipefail
+          test -s outputs/tuning-state.json
+          checkpoint_args=()
+          if [[ -s previous-agent/checkpoints/azul-agent-selected.pt ]] && [[ '${{ steps.torch.outcome }}' == 'success' ]]; then
+            checkpoint_args=(--checkpoint previous-agent/checkpoints/azul-agent-selected.pt)
+          fi
+          python -m azul_ai.tune_heuristic train \
+            --state outputs/tuning-state.json \
+            --best outputs/tuned-candidate.json \
+            --seconds 16200 --seed "$AZUL_SEED" "${checkpoint_args[@]}" \
+            | tee outputs/stage-2.log
+      - name: Select a candidate on separate seeds
+        run: |
+          python -m azul_ai.tune_heuristic select \
+            --state outputs/tuning-state.json \
+            --selected outputs/heuristic-v2-selected.json \
+            --report outputs/selection-report.json --pairs 200
+      - name: Run held-out paired evaluations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m azul_ai evaluate \
+            --agent-a heuristic-v2 --weights-a outputs/heuristic-v2-selected.json \
+            --agent-b heuristic --games 400 --seed 920000000 \
+            > outputs/final-vs-heuristic.json
+          python -m azul_ai evaluate \
+            --agent-a heuristic-v2 --weights-a outputs/heuristic-v2-selected.json \
+            --agent-b heuristic-v2 --games 200 --seed 920100000 \
+            > outputs/final-vs-initial-v2.json
+          if [[ -s previous-agent/checkpoints/azul-agent-selected.pt ]] && [[ '${{ steps.torch.outcome }}' == 'success' ]]; then
+            python -m azul_ai evaluate \
+              --agent-a heuristic-v2 --weights-a outputs/heuristic-v2-selected.json \
+              --agent-b checkpoint --checkpoint-b previous-agent/checkpoints/azul-agent-selected.pt \
+              --games 200 --seed 920200000 \
+              > outputs/final-vs-previous-ppo.json
+          fi
+          python -m azul_ai play \
+            --agent-a heuristic-v2 --weights-a outputs/heuristic-v2-selected.json \
+            --agent-b heuristic --seed 920001000 \
+            --save-replay outputs/example-replay.json \
+            > outputs/example-game.json
+      - name: Record promotion decision
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          out = Path('outputs')
+          baseline = json.loads((out / 'final-vs-heuristic.json').read_text())
+          initial = json.loads((out / 'final-vs-initial-v2.json').read_text())
+          selection = json.loads((out / 'selection-report.json').read_text())
+          ppo_path = out / 'final-vs-previous-ppo.json'
+          ppo = json.loads(ppo_path.read_text()) if ppo_path.exists() else None
+          interval = baseline.get('outcome_ci95')
+          promoted = bool(interval is not None and interval[0] > 0 and baseline['truncations'] == 0)
+          report = {
+              'promoted': promoted,
+              'promotion_rule': 'The paired 95% outcome interval against the original heuristic must be entirely above zero, with no truncations.',
+              'selected_weights': 'heuristic-v2-selected.json',
+              'selection': selection['selected'],
+              'vs_original_heuristic': baseline,
+              'vs_initial_v2': initial,
+              'vs_previous_ppo': ppo,
+              'previous_ppo_status': 'evaluated' if ppo is not None else 'unavailable; see workflow logs',
+          }
+          (out / 'final-report.json').write_text(json.dumps(report, indent=2) + '\n')
+          print(json.dumps(report, indent=2))
+          PY
+      - name: Upload weights, results, replay and checkpoints
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: azul-heuristic-v2-results-${{ github.run_id }}
+          path: outputs/
+          retention-days: 30
+          if-no-files-found: warn

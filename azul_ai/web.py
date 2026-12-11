@@ -10,6 +10,7 @@ import re
 import secrets
 import threading
 import uuid
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,7 +19,8 @@ from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 from . import __version__
-from .agents import Agent, HeuristicAgent, RandomAgent
+from .agents import Agent, HeuristicAgent, RandomAgent, observe_transition
+from .heuristic_v2 import StrategicHeuristicAgent, load_weights
 from .game import (
     COLOR_NAMES,
     FLOOR_DESTINATION,
@@ -201,6 +203,7 @@ class _WebApplication:
         device: str,
         max_actions: int,
         store: Optional[SupabaseGameStore] = None,
+        heuristic_weights_path: Optional[str] = None,
     ) -> None:
         self.default_bot = default_bot
         self.device = device
@@ -216,7 +219,10 @@ class _WebApplication:
             origin.strip().rstrip("/") for origin in origins.split(",") if origin.strip()
         }
         self.checkpoint_model = None
-        self.bot_options = ["heuristic", "random"]
+        self.heuristic_weights = load_weights(
+            heuristic_weights_path or os.environ.get("AZUL_HEURISTIC_WEIGHTS")
+        )
+        self.bot_options = ["heuristic", "heuristic-v2", "random"]
         if checkpoint_path:
             from .training import PolicyAgent, load_policy_checkpoint
 
@@ -239,6 +245,8 @@ class _WebApplication:
             return RandomAgent(seed=seed)
         if name == "heuristic":
             return HeuristicAgent(seed=seed)
+        if name == "heuristic-v2":
+            return StrategicHeuristicAgent(seed=seed, weights=self.heuristic_weights)
         if name == "checkpoint" and self.checkpoint_model is not None:
             return self.PolicyAgent(
                 self.checkpoint_model, deterministic=True, device=self.device
@@ -258,6 +266,7 @@ class _WebApplication:
             if action not in actions:
                 raise RuntimeError("bot selected an illegal action")
             result = step(session.state, action)
+            observe_transition(session.bot_agent, session.state, result)
             session.state = result.state
             session.actions.append(
                 {
@@ -387,6 +396,7 @@ class _WebApplication:
             if actor != expected_actor or action not in legal_actions(session.state):
                 raise WebError(500, "The saved game contains an illegal move.")
             result = step(session.state, action)
+            observe_transition(session.bot_agent, session.state, result)
             session.state = result.state
             session.actions.append(
                 {"player": player, "actor": actor, "action": _action_json(action)}
@@ -486,7 +496,9 @@ class _WebApplication:
             previous_history_count = len(session.history)
             bot_rng = getattr(session.bot_agent, "rng", None)
             previous_bot_rng_state = bot_rng.getstate() if bot_rng is not None else None
+            previous_tracker = deepcopy(getattr(session.bot_agent, "tracker", None))
             result = step(session.state, action)
+            observe_transition(session.bot_agent, session.state, result)
             session.state = result.state
             session.actions.append(
                 {
@@ -507,6 +519,8 @@ class _WebApplication:
                 del session.history[previous_history_count:]
                 if previous_bot_rng_state is not None and bot_rng is not None:
                     bot_rng.setstate(previous_bot_rng_state)
+                if previous_tracker is not None:
+                    session.bot_agent.tracker = previous_tracker
                 raise
             return public_game_state(session)
 
@@ -656,6 +670,7 @@ def serve(
     checkpoint: Optional[str] = None,
     device: str = "cpu",
     max_actions: int = 1000,
+    heuristic_weights_path: Optional[str] = None,
 ) -> None:
     """Run the local game UI until interrupted by the user."""
     if max_actions < 1:
@@ -665,6 +680,7 @@ def serve(
         checkpoint_path=checkpoint,
         device=device,
         max_actions=max_actions,
+        heuristic_weights_path=heuristic_weights_path,
     )
     server = ThreadingHTTPServer((host, port), _handler_for(app))
     actual_host, actual_port = server.server_address[:2]
