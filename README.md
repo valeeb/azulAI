@@ -34,6 +34,14 @@ self-play. Nothing in `azul_ai` requires it. It needs a Rust toolchain:
 
 See azul_fast/README.md for the API.
 
+### Optional: AlphaZero-style search bot
+
+With `azul_fast` installed, the `alphazero` bot is available in `play`,
+`evaluate` and `serve`. It is a self-play-trained network plus tree search
+and wins 99.7% of seat-swapped games against heuristic-v2. See ALPHAZERO.md.
+
+    python -m azul_ai serve --bot alphazero
+
 ## Rules and reproducibility
 
 The engine supports two players, five factories, the standard 100 tiles, all

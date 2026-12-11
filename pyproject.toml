@@ -25,7 +25,7 @@ azul-ai-export-games = "azul_ai.export_training_data:main"
 include = ["azul_ai*"]
 
 [tool.setuptools.package-data]
-azul_ai = ["web_assets/*"]
+azul_ai = ["web_assets/*", "alphazero/*.azn"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

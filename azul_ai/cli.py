@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Optional, Sequence
@@ -28,6 +29,12 @@ def _agent_factory(name: str, checkpoint: Optional[str], device: str,
     if name == "heuristic-v2":
         weights = load_weights(heuristic_weights)
         return lambda seed: StrategicHeuristicAgent(seed=seed, weights=weights)
+    if name == "alphazero":
+        from .alphazero.evaluate import DEFAULT_WEIGHTS, AlphaZeroAgent, load_net
+
+        net = load_net(checkpoint or DEFAULT_WEIGHTS)
+        sims = int(os.environ.get("AZUL_ALPHAZERO_SIMS", "1024"))
+        return lambda seed: AlphaZeroAgent(net, sims=sims)
     if not checkpoint:
         raise ValueError("{} requires the matching --checkpoint flag".format(name))
     from .training import PolicyAgent, load_policy_checkpoint
@@ -44,12 +51,12 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
 
     play_parser = commands.add_parser("play", help="play one seeded game")
-    play_parser.add_argument("--agent-a", choices=("random", "heuristic", "heuristic-v2", "checkpoint"), default="heuristic")
-    play_parser.add_argument("--agent-b", choices=("random", "heuristic", "heuristic-v2", "checkpoint"), default="random")
+    play_parser.add_argument("--agent-a", choices=("random", "heuristic", "heuristic-v2", "checkpoint", "alphazero"), default="heuristic")
+    play_parser.add_argument("--agent-b", choices=("random", "heuristic", "heuristic-v2", "checkpoint", "alphazero"), default="random")
     play_parser.add_argument("--weights-a", help="heuristic-v2 weights JSON for agent A")
     play_parser.add_argument("--weights-b", help="heuristic-v2 weights JSON for agent B")
-    play_parser.add_argument("--checkpoint-a")
-    play_parser.add_argument("--checkpoint-b")
+    play_parser.add_argument("--checkpoint-a", help="PPO checkpoint for 'checkpoint'; .azn weights for 'alphazero' (default: bundled alphazero-v1)")
+    play_parser.add_argument("--checkpoint-b", help="PPO checkpoint for 'checkpoint'; .azn weights for 'alphazero' (default: bundled alphazero-v1)")
     play_parser.add_argument("--seed", type=int, default=0)
     play_parser.add_argument("--starting-player", type=int, choices=(0, 1), default=0)
     play_parser.add_argument("--max-actions", type=int, default=1000)
@@ -60,12 +67,12 @@ def build_parser() -> argparse.ArgumentParser:
     replay_parser.add_argument("path")
 
     evaluate_parser = commands.add_parser("evaluate", help="run paired, seat-swapped games")
-    evaluate_parser.add_argument("--agent-a", choices=("random", "heuristic", "heuristic-v2", "checkpoint"), default="heuristic")
-    evaluate_parser.add_argument("--agent-b", choices=("random", "heuristic", "heuristic-v2", "checkpoint"), default="random")
+    evaluate_parser.add_argument("--agent-a", choices=("random", "heuristic", "heuristic-v2", "checkpoint", "alphazero"), default="heuristic")
+    evaluate_parser.add_argument("--agent-b", choices=("random", "heuristic", "heuristic-v2", "checkpoint", "alphazero"), default="random")
     evaluate_parser.add_argument("--weights-a", help="heuristic-v2 weights JSON for agent A")
     evaluate_parser.add_argument("--weights-b", help="heuristic-v2 weights JSON for agent B")
-    evaluate_parser.add_argument("--checkpoint-a")
-    evaluate_parser.add_argument("--checkpoint-b")
+    evaluate_parser.add_argument("--checkpoint-a", help="PPO checkpoint for 'checkpoint'; .azn weights for 'alphazero' (default: bundled alphazero-v1)")
+    evaluate_parser.add_argument("--checkpoint-b", help="PPO checkpoint for 'checkpoint'; .azn weights for 'alphazero' (default: bundled alphazero-v1)")
     evaluate_parser.add_argument(
         "--games",
         type=int,
@@ -82,7 +89,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument("--host", default="127.0.0.1")
     serve_parser.add_argument("--port", type=int, default=8000)
     serve_parser.add_argument(
-        "--bot", choices=("random", "heuristic", "heuristic-v2", "checkpoint"), default="heuristic"
+        "--bot", choices=("random", "heuristic", "heuristic-v2", "checkpoint", "alphazero"), default="heuristic"
     )
     serve_parser.add_argument(
         "--checkpoint", help="load a trained policy so it can be selected in the UI"

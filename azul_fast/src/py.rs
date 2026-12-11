@@ -1,4 +1,4 @@
-//! Python bindings for the engine: `azul_fast.FastGame`.
+//! Python bindings for the engine: `azul_fast.FastGame`. The search bot's bindings live in `py_bot.rs`.
 use crate::engine::*;
 use crate::mt::Mt;
 use pyo3::exceptions::PyValueError;
@@ -226,5 +226,6 @@ fn _azul_fast(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<FastGame>()?;
     m.add_function(wrap_pyfunction!(random_playouts, m)?)?;
     m.add("ACTION_SIZE", ACTION_SIZE)?;
+    crate::py_bot::register(m)?;
     Ok(())
 }
