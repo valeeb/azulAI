@@ -64,12 +64,15 @@ h1 { margin-bottom: 8px; font-family: "DM Serif Display", Georgia, serif; font-s
 .note-icon { width: 18px; height: 18px; flex: 0 0 18px; display: grid; place-items: center; border: 1px solid rgba(201, 147, 61, .55); border-radius: 50%; font-family: Georgia, serif; font-size: 12px; font-style: italic; }
 
 .setup-card, .panel { border: 1px solid rgba(32, 58, 60, .1); border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
-.setup-card { padding: 21px 23px 18px; margin-bottom: 26px; }
+.setup-card { padding: 21px 23px 18px; margin-bottom: 26px; scroll-margin-top: 70px; }
 .setup-heading, .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .setup-heading { margin-bottom: 17px; }
 .setup-heading .eyebrow, .panel-heading .eyebrow { margin-bottom: 4px; }
 .setup-heading h2, .panel-heading h2 { margin: 0; font-family: "DM Serif Display", Georgia, serif; font-size: 22px; font-weight: 400; letter-spacing: -.15px; }
 .setup-badge { padding: 7px 10px; border-radius: 5px; background: #f3f5ef; color: #6a7c72; font-size: 10px; font-weight: 600; }
+.setup-return-button { padding: 7px 10px; white-space: nowrap; }
+body.new-game-setup-open .setup-badge { display: none; }
+.new-game-notice { margin: -4px 0 15px; padding: 9px 11px; border-left: 3px solid var(--gold); border-radius: 4px; background: #fff8e9; color: #795f32; font-size: 11px; line-height: 1.45; }
 .setup-form { display: grid; grid-template-columns: repeat(4, minmax(125px, 1fr)); align-items: end; gap: 13px; }
 .recording-notice { margin: 12px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .field { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: #546469; font-size: 11px; font-weight: 600; }
@@ -83,6 +86,9 @@ h1 { margin-bottom: 8px; font-family: "DM Serif Display", Georgia, serif; font-s
 .error-text { margin: 12px 0 0; color: #a63e38; font-size: 11px; }
 
 .game-view { display: flex; flex-direction: column; gap: 13px; scroll-margin-top: 70px; }
+body.new-game-setup-open .intro-row,
+body.new-game-setup-open .game-view,
+body.new-game-setup-open .footer-note { display: none; }
 .game-heading { display: flex; align-items: center; gap: 14px; min-height: 32px; }
 .round-label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; font-weight: 600; }
 .round-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
@@ -245,6 +251,7 @@ h1 { margin-bottom: 8px; font-family: "DM Serif Display", Georgia, serif; font-s
   body.game-active .intro-row,
   body.game-active .setup-card,
   body.game-active .footer-note { display: none; }
+  body.game-active.new-game-setup-open .setup-card { display: block; scroll-margin-top: 58px; }
   .game-view { gap: 8px; }
   .game-layout, .lower-layout { gap: 8px; }
   .panel { padding: 12px; }

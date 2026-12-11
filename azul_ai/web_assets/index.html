@@ -32,14 +32,16 @@
           <div class="rule-note"><span class="note-icon">i</span><span>Future bag draws stay hidden from the player view.</span></div>
         </section>
 
-        <section class="setup-card" aria-labelledby="setup-title">
+        <section id="setup-card" class="setup-card" aria-labelledby="setup-title">
           <div class="setup-heading">
             <div>
               <p class="eyebrow">NEW MATCH</p>
               <h2 id="setup-title">Set up your table</h2>
             </div>
             <span class="setup-badge">5 factories · 2 players</span>
+            <button id="return-to-game" class="quiet-button setup-return-button" type="button" hidden>Back to game</button>
           </div>
+          <p id="new-game-notice" class="new-game-notice" hidden>Starting a new match will replace this one. Unfinished games are not saved for training.</p>
           <form id="new-game-form" class="setup-form">
             <label class="field">
               <span>You play as</span>
@@ -65,7 +67,7 @@
               <span>Start game</span><span aria-hidden="true">↗</span>
             </button>
           </form>
-          <p class="recording-notice">Games are stored without a name or contact details. Incomplete and action-limited games are kept separate from completed training examples.</p>
+          <p class="recording-notice">When recording is available, only completed games are saved privately for training. Unfinished games stay in temporary server memory and may be lost if the server restarts.</p>
           <p id="setup-error" class="error-text" role="alert" hidden></p>
         </section>
 
@@ -73,7 +75,7 @@
           <div class="game-heading">
             <div class="round-label"><span class="round-dot"></span><span id="round-label">Round 1</span></div>
             <div id="turn-banner" class="turn-banner">Your turn</div>
-            <button id="new-game-shortcut" class="quiet-button" type="button">New game <span aria-hidden="true">↗</span></button>
+            <button id="new-game-shortcut" class="quiet-button" type="button" aria-controls="setup-card">New game <span aria-hidden="true">↗</span></button>
           </div>
           <p id="game-error" class="error-text game-error" role="alert" hidden></p>
 
@@ -130,7 +132,7 @@
         </section>
 
         <footer class="footer-note">
-          <span>Azul AI</span><span>Moves are saved privately for replay</span><span>Future tile draws stay hidden</span>
+          <span>Azul AI</span><span>Training data uses completed games</span><span>Future tile draws stay hidden</span>
         </footer>
       </main>
     </div>

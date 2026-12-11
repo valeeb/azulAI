@@ -4,10 +4,12 @@
   const gameStorageKey = "azul-ai-current-game";
   const apiBase = (window.AZUL_API_BASE || "").replace(/\/+$/, "");
   const elements = {
+    setupCard: document.getElementById("setup-card"),
     form: document.getElementById("new-game-form"),
     seat: document.getElementById("human-seat"),
     starter: document.getElementById("starting-player"),
     bot: document.getElementById("bot-choice"),
+    submitButton: document.querySelector("#new-game-form button[type='submit']"),
     setupError: document.getElementById("setup-error"),
     gameView: document.getElementById("game-view"),
     gameError: document.getElementById("game-error"),
@@ -24,6 +26,8 @@
     gameMessage: document.getElementById("game-message"),
     history: document.getElementById("history-list"),
     newGameShortcut: document.getElementById("new-game-shortcut"),
+    setupNotice: document.getElementById("new-game-notice"),
+    returnToGame: document.getElementById("return-to-game"),
     recordingStatus: document.getElementById("recording-status"),
     retryConnection: document.getElementById("retry-connection"),
     historyPanel: document.getElementById("history-panel"),
@@ -94,6 +98,24 @@
     return window.matchMedia("(max-width: 760px)").matches;
   }
 
+  function setNewGameSetupOpen(isOpen) {
+    const open = Boolean(isOpen && gameState);
+    document.body.classList.toggle("new-game-setup-open", open);
+    elements.setupNotice.hidden = !open;
+    elements.returnToGame.hidden = !open;
+  }
+
+  function openNewGameSetup() {
+    if (!gameState || startingGame || busy) return;
+    setNewGameSetupOpen(true);
+    elements.setupCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function returnToCurrentGame() {
+    setNewGameSetupOpen(false);
+    elements.gameView.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function setConnectionStatus(message, state) {
     const dot = elements.recordingStatus.querySelector("span");
     elements.recordingStatus.replaceChildren(dot, document.createTextNode(message));
@@ -110,6 +132,11 @@
       elements.gameError.textContent = gameMessage || "";
       elements.gameError.hidden = !gameMessage;
     }
+  }
+
+  function updateStartControls() {
+    elements.submitButton.disabled = !metadata || initializing || startingGame || busy;
+    elements.newGameShortcut.disabled = !gameState || startingGame || busy;
   }
 
   function legalFor(source, color) {
@@ -346,13 +373,12 @@
   }
 
   async function startGame(event) {
-    event.preventDefault();
-    if (!metadata || startingGame) return;
+    if (event) event.preventDefault();
+    if (!metadata || initializing || startingGame || busy) return;
     startingGame = true;
+    updateStartControls();
     setError("");
-    const submitButton = elements.form.querySelector("button[type='submit']");
-    submitButton.disabled = true;
-    submitButton.innerHTML = '<span>Starting…</span>';
+    elements.submitButton.innerHTML = '<span>Starting…</span>';
     selection = null;
     try {
       const payload = await requestJson("/api/games", {
@@ -366,14 +392,15 @@
       });
       gameState = payload;
       localStorage.setItem(gameStorageKey, payload.game_id);
+      setNewGameSetupOpen(false);
       render();
       elements.gameView.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (error) {
       setError(error.message);
     } finally {
       startingGame = false;
-      submitButton.disabled = !metadata;
-      submitButton.innerHTML = '<span>Start game</span><span aria-hidden="true">↗</span>';
+      elements.submitButton.innerHTML = '<span>Start game</span><span aria-hidden="true">↗</span>';
+      updateStartControls();
     }
   }
 
@@ -386,6 +413,7 @@
     const previousState = gameState;
     let moveCompleted = false;
     busy = true;
+    updateStartControls();
     setError("");
     render();
     try {
@@ -414,6 +442,7 @@
       setError(error.message);
     } finally {
       busy = false;
+      updateStartControls();
       render();
       if (moveCompleted && isPhoneLayout()) {
         elements.supplyPanel.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -460,9 +489,8 @@
     const button = event.target.closest("button[data-destination]");
     if (button && !button.disabled) playAction(Number(button.dataset.destination));
   });
-  elements.newGameShortcut.addEventListener("click", () => {
-    elements.form.requestSubmit();
-  });
+  elements.newGameShortcut.addEventListener("click", openNewGameSetup);
+  elements.returnToGame.addEventListener("click", returnToCurrentGame);
 
   async function loadMetadata() {
     let lastError;
@@ -482,8 +510,8 @@
   async function initialize() {
     if (initializing) return;
     initializing = true;
+    updateStartControls();
     elements.retryConnection.hidden = true;
-    elements.form.querySelector("button[type='submit']").disabled = true;
     elements.bot.disabled = true;
     setError("");
     setConnectionStatus("Connecting…", "connecting");
@@ -492,12 +520,10 @@
         setConnectionStatus("Waking game server…", "connecting");
       }
     }, 5000);
-    let metadataLoaded = false;
     try {
       metadata = await loadMetadata();
-      metadataLoaded = true;
       setConnectionStatus(
-        metadata.recording_enabled ? "Games saved privately" : "Game recording not configured",
+        metadata.recording_enabled ? "Completed games saved" : "Game recording not configured",
         metadata.recording_enabled ? "ready" : "warning"
       );
       elements.bot.innerHTML = metadata.bots
@@ -514,9 +540,9 @@
       setConnectionStatus("Connection needs attention", "error");
       elements.retryConnection.hidden = false;
     } finally {
-      if (metadataLoaded) elements.form.querySelector("button[type='submit']").disabled = false;
       window.clearTimeout(wakingTimer);
       initializing = false;
+      updateStartControls();
     }
   }
 
