@@ -233,6 +233,14 @@ class _WebApplication:
             self.bot_options.append("checkpoint")
         else:
             self.PolicyAgent = None
+        self.alphazero_net = None
+        try:  # optional: needs the azul_fast extension (pip install ./azul_fast)
+            from .alphazero.evaluate import DEFAULT_WEIGHTS, load_net
+
+            self.alphazero_net = load_net(DEFAULT_WEIGHTS)
+            self.bot_options.append("alphazero")
+        except ImportError:
+            pass
         if default_bot not in self.bot_options:
             raise ValueError(
                 "bot '{}' is unavailable; pass --checkpoint to enable a checkpoint bot".format(
@@ -247,6 +255,10 @@ class _WebApplication:
             return HeuristicAgent(seed=seed)
         if name == "heuristic-v2":
             return StrategicHeuristicAgent(seed=seed, weights=self.heuristic_weights)
+        if name == "alphazero" and self.alphazero_net is not None:
+            from .alphazero.evaluate import AlphaZeroAgent
+
+            return AlphaZeroAgent(self.alphazero_net, sims=int(os.environ.get("AZUL_ALPHAZERO_SIMS", "1024")))
         if name == "checkpoint" and self.checkpoint_model is not None:
             return self.PolicyAgent(
                 self.checkpoint_model, deterministic=True, device=self.device

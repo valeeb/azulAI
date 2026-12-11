@@ -1,8 +1,8 @@
 """Fast Rust engine for azulAI. Bit-exact with ``azul_ai.game``: same seed and actions give the same game."""
 
-from ._azul_fast import ACTION_SIZE, FastGame, random_playouts
+from ._azul_fast import ACTION_SIZE, FEATURE_SIZE, AzNet, Bot, FastGame, arena, random_playouts, selfplay
 
-__all__ = ["ACTION_SIZE", "FastGame", "random_playouts", "to_game_state"]
+__all__ = ["ACTION_SIZE", "FEATURE_SIZE", "AzNet", "Bot", "FastGame", "arena", "random_playouts", "selfplay", "to_game_state"]
 
 
 def to_game_state(game: FastGame):
