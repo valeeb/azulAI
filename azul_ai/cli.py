@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from .agents import HeuristicAgent, RandomAgent
-from .heuristic_v2 import StrategicHeuristicAgent, load_weights
+from .heuristic_v2 import StrategicHeuristicAgent, load_bot_config
 from .evaluation import (
     evaluate_matchup,
     load_replay,
@@ -26,8 +26,15 @@ def _agent_factory(name: str, checkpoint: Optional[str], device: str,
     if name == "heuristic":
         return lambda seed: HeuristicAgent(seed=seed)
     if name == "heuristic-v2":
-        weights = load_weights(heuristic_weights)
-        return lambda seed: StrategicHeuristicAgent(seed=seed, weights=weights)
+        weights, search = load_bot_config(heuristic_weights)
+        return lambda seed: StrategicHeuristicAgent(
+            seed=seed,
+            weights=weights,
+            search_tiles=search["tiles"],
+            search_depth=search["depth"],
+            search_width=search["width"],
+            model_opponent=search["model_opponent"],
+        )
     if not checkpoint:
         raise ValueError("{} requires the matching --checkpoint flag".format(name))
     from .training import PolicyAgent, load_policy_checkpoint
@@ -119,6 +126,17 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="continue training from --checkpoint (games are additional)",
     )
+
+    rl_parser = commands.add_parser(
+        "train-rl",
+        help="improve heuristic-v2 weights and search by game outcomes",
+    )
+    rl_parser.add_argument("--state", default="outputs/azul-rl-state.json")
+    rl_parser.add_argument("--best", default="outputs/azul-rl-best.json")
+    rl_parser.add_argument("--seconds", type=float, default=600.0)
+    rl_parser.add_argument("--seed", type=int, default=20261212)
+    rl_parser.add_argument("--pairs", type=int, default=6)
+    rl_parser.add_argument("--target-win-rate", type=float, default=0.8)
     return parser
 
 
@@ -236,6 +254,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             resume_from=args.checkpoint if args.resume else None,
         )
         print(json.dumps(asdict(summary), indent=2))
+        return 0
+
+    if args.command == "train-rl":
+        from .rl_training import train_policy_search
+
+        summary = train_policy_search(
+            state_path=args.state,
+            best_path=args.best,
+            seconds=args.seconds,
+            seed=args.seed,
+            paired_seeds=args.pairs,
+            target_win_rate=args.target_win_rate,
+            progress_callback=lambda event: print(json.dumps(event), flush=True),
+        )
+        print(json.dumps(summary, indent=2))
         return 0
 
     raise AssertionError("unhandled command")

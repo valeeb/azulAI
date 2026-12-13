@@ -37,8 +37,9 @@ python -m azul_ai evaluate --agent-a heuristic-v2 --weights-a /path/to/heuristic
 ```
 
 Alternatively set `AZUL_HEURISTIC_WEIGHTS` to the JSON path before starting the
-server. The hosted web deployment must run this code and have access to that
-file for the selected weights to appear there.
+server. The hosted service uses the trained policy in `azul_ai/rl_agent.json`
+as its default `heuristic-v2` configuration; the original heuristic and random
+opponents remain in the bot picker.
 
 ## Training and evidence
 

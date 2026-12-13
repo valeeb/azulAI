@@ -1,0 +1,60 @@
+{
+  "algorithm": "outcome-driven RL weight search initialized from heuristic-v2, with explicit heuristic-v2 reply modeling",
+  "format_version": 1,
+  "search": {
+    "tiles": 15,
+    "depth": 9,
+    "width": 3,
+    "model_opponent": true
+  },
+  "training": {
+    "warm_start": "heuristic-v2 default weights",
+    "algorithm": "paired game-outcome policy search with archived self-play",
+    "weight_search_iterations": 33,
+    "accepted_weight_updates": 17,
+    "games_simulated": 660,
+    "search_selection_validation": {
+      "paired_seeds": 25,
+      "games": 50,
+      "wins": 47,
+      "draws": 0,
+      "losses": 3,
+      "win_rate": 0.94,
+      "seed_start": 2000000000
+    },
+    "final_benchmarks": {
+      "heuristic_v2": {
+        "paired_seeds": 50,
+        "games": 100,
+        "wins": 90,
+        "draws": 0,
+        "losses": 10,
+        "win_rate": 0.9,
+        "seed_start": 2100000000
+      },
+      "heuristic": {
+        "paired_seeds": 50,
+        "games": 100,
+        "wins": 95,
+        "draws": 0,
+        "losses": 5,
+        "win_rate": 0.95,
+        "seed_start": 2200000000
+      }
+    }
+  },
+  "weights": {
+    "adjacency": 0.0,
+    "center": 2.06998,
+    "center_source": 0.0,
+    "color_set": 0.20147,
+    "column": 1.29782,
+    "denial": 2.56669,
+    "endgame": 3.86007,
+    "first_player": 0.65772,
+    "incomplete_endgame": 0.0,
+    "long_line_risk": 1.31102,
+    "reply": 1.5,
+    "supply": 1.37452
+  }
+}

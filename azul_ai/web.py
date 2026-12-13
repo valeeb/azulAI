@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 
 from . import __version__
 from .agents import Agent, HeuristicAgent, RandomAgent, observe_transition
-from .heuristic_v2 import StrategicHeuristicAgent, load_weights
+from .heuristic_v2 import StrategicHeuristicAgent, load_bot_config
 from .game import (
     COLOR_NAMES,
     FLOOR_DESTINATION,
@@ -219,7 +219,7 @@ class _WebApplication:
             origin.strip().rstrip("/") for origin in origins.split(",") if origin.strip()
         }
         self.checkpoint_model = None
-        self.heuristic_weights = load_weights(
+        self.heuristic_weights, self.heuristic_search = load_bot_config(
             heuristic_weights_path or os.environ.get("AZUL_HEURISTIC_WEIGHTS")
         )
         self.bot_options = ["heuristic", "heuristic-v2", "random"]
@@ -246,7 +246,14 @@ class _WebApplication:
         if name == "heuristic":
             return HeuristicAgent(seed=seed)
         if name == "heuristic-v2":
-            return StrategicHeuristicAgent(seed=seed, weights=self.heuristic_weights)
+            return StrategicHeuristicAgent(
+                seed=seed,
+                weights=self.heuristic_weights,
+                search_tiles=self.heuristic_search["tiles"],
+                search_depth=self.heuristic_search["depth"],
+                search_width=self.heuristic_search["width"],
+                model_opponent=self.heuristic_search["model_opponent"],
+            )
         if name == "checkpoint" and self.checkpoint_model is not None:
             return self.PolicyAgent(
                 self.checkpoint_model, deterministic=True, device=self.device
