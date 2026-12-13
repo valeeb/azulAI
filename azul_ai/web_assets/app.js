@@ -273,6 +273,8 @@
 
   function titleCase(value) {
     if (value === "checkpoint") return "Trained bot";
+    if (value === "heuristic-v2") return "Heuristic v2 bot";
+    if (value === "trained-v2") return "Trained v2 bot";
     return value.charAt(0).toUpperCase() + value.slice(1) + " bot";
   }
 

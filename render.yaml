@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install .
-    startCommand: azul-ai serve --host 0.0.0.0 --port $PORT
+    startCommand: azul-ai serve --host 0.0.0.0 --port $PORT --bot trained-v2
     healthCheckPath: /api/meta
     envVars:
       - key: PYTHON_VERSION

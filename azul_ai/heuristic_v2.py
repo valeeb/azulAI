@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import random
+import copy
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -72,6 +73,37 @@ def load_weights(path: Optional[str] = None) -> HeuristicWeights:
             raise ValueError("{} must be finite and between 0 and 10".format(key))
         result[key] = number
     return HeuristicWeights(**result)
+
+
+def load_bot_config(path: Optional[str] = None) -> Tuple[HeuristicWeights, Dict[str, object]]:
+    """Load policy weights and optional bounded-search settings.
+
+    Weight-only JSON files remain supported. RL-tuned policy files may also
+    include a ``search`` object with ``tiles``, ``depth`` and ``width``.
+    """
+    weights = load_weights(path)
+    search = {"tiles": 7, "depth": 3, "width": 2, "model_opponent": False}
+    if path is None:
+        return weights, search
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    search_payload = payload.get("search", {}) if isinstance(payload, dict) else {}
+    if not isinstance(search_payload, dict):
+        raise ValueError("search settings must be a JSON object")
+    bounds = {"tiles": (0, 20), "depth": (0, 12), "width": (1, 5)}
+    for key, value in search_payload.items():
+        if key == "model_opponent":
+            if not isinstance(value, bool):
+                raise ValueError("search.model_opponent must be a boolean")
+            search[key] = value
+            continue
+        if key not in bounds:
+            raise ValueError("unknown search setting: {}".format(key))
+        number = int(value)
+        minimum, maximum = bounds[key]
+        if number != value or number < minimum or number > maximum:
+            raise ValueError("search.{} must be an integer from {} to {}".format(key, minimum, maximum))
+        search[key] = number
+    return weights, search
 
 
 def save_weights(path: str, weights: HeuristicWeights) -> None:
@@ -227,7 +259,7 @@ class StrategicHeuristicAgent:
 
     def __init__(self, seed: int = 0, weights: Optional[HeuristicWeights] = None,
                  search_tiles: int = 7, search_depth: int = 3,
-                 search_width: int = 2) -> None:
+                 search_width: int = 2, model_opponent: bool = False) -> None:
         self.rng = random.Random(seed)
         self.weights = weights or HeuristicWeights()
         self.tracker = PublicTileTracker()
@@ -235,9 +267,23 @@ class StrategicHeuristicAgent:
         self.search_tiles = search_tiles
         self.search_depth = search_depth
         self.search_width = search_width
+        self.model_opponent = model_opponent
+        self.opponent_model = (
+            StrategicHeuristicAgent(
+                seed=seed + 1,
+                weights=HeuristicWeights(),
+                search_tiles=7,
+                search_depth=3,
+                search_width=2,
+            )
+            if model_opponent
+            else None
+        )
 
     def observe_transition(self, before: GameState, result: StepResult) -> None:
         self.tracker.observe_transition(before, result)
+        if self.opponent_model is not None:
+            self.opponent_model.observe_transition(before, result)
 
     def _context(self, state: GameState) -> Dict[str, object]:
         player = state.players[state.current_player]
@@ -343,12 +389,124 @@ class StrategicHeuristicAgent:
             best = max(best, value)
         return best if ranked else 0.0
 
+    def _modeled_leaf_value(self, state: GameState, root_player: int) -> float:
+        if state.result is not None:
+            margin = state.scores[root_player] - state.scores[1 - root_player]
+            return 100.0 * state.result.outcome(root_player) + 0.05 * margin
+
+        own = state.players[root_player]
+        opponent = state.players[1 - root_player]
+        own_score, _ = _projected_score(own)
+        opponent_score, _ = _projected_score(opponent)
+
+        def partial_line_value(board: PlayerBoard) -> float:
+            value = 0.0
+            for row, line in enumerate(board.pattern_lines):
+                if line and len(line) < row + 1:
+                    fraction = float(len(line)) / float(row + 1)
+                    value += 0.35 * fraction * fraction
+            return value
+
+        return (
+            own_score - opponent_score
+            + partial_line_value(own) - partial_line_value(opponent)
+        )
+
+    def _ranked_with_tracker(
+        self, state: GameState, actions: Sequence[Action], tracker: PublicTileTracker
+    ) -> List[Tuple[float, Action]]:
+        original_tracker = self.tracker
+        self.tracker = tracker
+        try:
+            return self._ranked(state, actions)
+        finally:
+            self.tracker = original_tracker
+
+    def _modeled_search(
+        self,
+        state: GameState,
+        depth: int,
+        root_player: int,
+        candidate_tracker: PublicTileTracker,
+        opponent_model: "StrategicHeuristicAgent",
+    ) -> float:
+        if state.game_over or depth <= 0:
+            return self._modeled_leaf_value(state, root_player)
+
+        actions = legal_actions(state)
+        if not actions:
+            return self._modeled_leaf_value(state, root_player)
+
+        if state.current_player != root_player:
+            # Follow the known opponent policy exactly for its reply turn.
+            action = opponent_model.select_action(state, actions)
+            result = step(state, action)
+            next_candidate_tracker = copy.deepcopy(candidate_tracker)
+            next_opponent = copy.deepcopy(opponent_model)
+            next_candidate_tracker.observe_transition(state, result)
+            next_opponent.observe_transition(state, result)
+            if result.round_result is not None:
+                return self._modeled_leaf_value(result.state, root_player)
+            return self._modeled_search(
+                result.state, depth - 1, root_player,
+                next_candidate_tracker, next_opponent,
+            )
+
+        ranked = self._ranked_with_tracker(state, actions, candidate_tracker)
+        best = -float("inf")
+        for _, action in ranked[:max(3, self.search_width)]:
+            result = step(state, action)
+            next_candidate_tracker = copy.deepcopy(candidate_tracker)
+            next_opponent = copy.deepcopy(opponent_model)
+            next_candidate_tracker.observe_transition(state, result)
+            next_opponent.observe_transition(state, result)
+            if result.round_result is not None:
+                value = self._modeled_leaf_value(result.state, root_player)
+            else:
+                value = self._modeled_search(
+                    result.state, depth - 1, root_player,
+                    next_candidate_tracker, next_opponent,
+                )
+            best = max(best, value)
+        return best if best != -float("inf") else self._modeled_leaf_value(state, root_player)
+
     def select_action(self, state: GameState, actions: Sequence[Action]) -> Action:
         if not actions:
             raise ValueError("no legal actions are available")
         self.tracker.initialize(state)
         ranked = self._ranked(state, actions)
         remaining_tiles = sum(sum(source) for source in state.factories + (state.center,))
+        if (
+            self.model_opponent
+            and self.search_depth > 0
+            and remaining_tiles <= self.search_tiles
+            and len(actions) > 1
+        ):
+            assert self.opponent_model is not None
+            root_player = state.current_player
+            scored = []
+            for _, action in ranked[:max(3, self.search_width)]:
+                result = step(state, action)
+                candidate_tracker = copy.deepcopy(self.tracker)
+                opponent_model = copy.deepcopy(self.opponent_model)
+                candidate_tracker.observe_transition(state, result)
+                opponent_model.observe_transition(state, result)
+                value = (
+                    self._modeled_leaf_value(result.state, root_player)
+                    if result.round_result is not None
+                    else self._modeled_search(
+                        result.state,
+                        self.search_depth - 1,
+                        root_player,
+                        candidate_tracker,
+                        opponent_model,
+                    )
+                )
+                scored.append((value, action))
+            best = max(value for value, _ in scored)
+            return self.rng.choice([
+                action for value, action in scored if abs(value - best) <= 1e-9
+            ])
         if self.search_depth > 0 and remaining_tiles <= self.search_tiles and len(actions) > 1:
             scored = []
             for immediate, action in ranked[:max(3, self.search_width)]:

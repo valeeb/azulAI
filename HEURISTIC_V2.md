@@ -36,9 +36,10 @@ python -m azul_ai serve --bot heuristic-v2 --heuristic-weights /path/to/heuristi
 python -m azul_ai evaluate --agent-a heuristic-v2 --weights-a /path/to/heuristic-v2-selected.json --agent-b heuristic --games 400 --seed 930000000
 ```
 
-Alternatively set `AZUL_HEURISTIC_WEIGHTS` to the JSON path before starting the
-server. The hosted web deployment must run this code and have access to that
-file for the selected weights to appear there.
+For a local server, pass `--heuristic-weights` to select a tuned configuration.
+The hosted service keeps the original `heuristic-v2` configuration and offers
+the separately trained `trained-v2` policy from `azul_ai/rl_agent.json` as its
+default opponent. The original heuristic and random opponents remain available.
 
 ## Training and evidence
 

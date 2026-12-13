@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from .agents import HeuristicAgent, RandomAgent
-from .heuristic_v2 import StrategicHeuristicAgent, load_weights
+from .heuristic_v2 import StrategicHeuristicAgent, load_bot_config
 from .evaluation import (
     evaluate_matchup,
     load_replay,
@@ -27,8 +27,26 @@ def _agent_factory(name: str, checkpoint: Optional[str], device: str,
     if name == "heuristic":
         return lambda seed: HeuristicAgent(seed=seed)
     if name == "heuristic-v2":
-        weights = load_weights(heuristic_weights)
-        return lambda seed: StrategicHeuristicAgent(seed=seed, weights=weights)
+        weights, search = load_bot_config(heuristic_weights)
+        return lambda seed: StrategicHeuristicAgent(
+            seed=seed,
+            weights=weights,
+            search_tiles=search["tiles"],
+            search_depth=search["depth"],
+            search_width=search["width"],
+            model_opponent=search["model_opponent"],
+        )
+    if name == "trained-v2":
+        policy_path = heuristic_weights or str(Path(__file__).with_name("rl_agent.json"))
+        weights, search = load_bot_config(policy_path)
+        return lambda seed: StrategicHeuristicAgent(
+            seed=seed,
+            weights=weights,
+            search_tiles=search["tiles"],
+            search_depth=search["depth"],
+            search_width=search["width"],
+            model_opponent=search["model_opponent"],
+        )
     if name == "alphazero":
         from .alphazero.evaluate import DEFAULT_WEIGHTS, AlphaZeroAgent, load_net
 
@@ -51,8 +69,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
 
     play_parser = commands.add_parser("play", help="play one seeded game")
-    play_parser.add_argument("--agent-a", choices=("random", "heuristic", "heuristic-v2", "checkpoint", "alphazero"), default="heuristic")
-    play_parser.add_argument("--agent-b", choices=("random", "heuristic", "heuristic-v2", "checkpoint", "alphazero"), default="random")
+    play_parser.add_argument("--agent-a", choices=("random", "heuristic", "heuristic-v2", "trained-v2", "checkpoint", "alphazero"), default="heuristic")
+    play_parser.add_argument("--agent-b", choices=("random", "heuristic", "heuristic-v2", "trained-v2", "checkpoint", "alphazero"), default="random")
     play_parser.add_argument("--weights-a", help="heuristic-v2 weights JSON for agent A")
     play_parser.add_argument("--weights-b", help="heuristic-v2 weights JSON for agent B")
     play_parser.add_argument("--checkpoint-a", help="PPO checkpoint for 'checkpoint'; .azn weights for 'alphazero' (default: bundled alphazero-v1)")
@@ -67,8 +85,8 @@ def build_parser() -> argparse.ArgumentParser:
     replay_parser.add_argument("path")
 
     evaluate_parser = commands.add_parser("evaluate", help="run paired, seat-swapped games")
-    evaluate_parser.add_argument("--agent-a", choices=("random", "heuristic", "heuristic-v2", "checkpoint", "alphazero"), default="heuristic")
-    evaluate_parser.add_argument("--agent-b", choices=("random", "heuristic", "heuristic-v2", "checkpoint", "alphazero"), default="random")
+    evaluate_parser.add_argument("--agent-a", choices=("random", "heuristic", "heuristic-v2", "trained-v2", "checkpoint", "alphazero"), default="heuristic")
+    evaluate_parser.add_argument("--agent-b", choices=("random", "heuristic", "heuristic-v2", "trained-v2", "checkpoint", "alphazero"), default="random")
     evaluate_parser.add_argument("--weights-a", help="heuristic-v2 weights JSON for agent A")
     evaluate_parser.add_argument("--weights-b", help="heuristic-v2 weights JSON for agent B")
     evaluate_parser.add_argument("--checkpoint-a", help="PPO checkpoint for 'checkpoint'; .azn weights for 'alphazero' (default: bundled alphazero-v1)")
@@ -89,7 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument("--host", default="127.0.0.1")
     serve_parser.add_argument("--port", type=int, default=8000)
     serve_parser.add_argument(
-        "--bot", choices=("random", "heuristic", "heuristic-v2", "checkpoint", "alphazero"), default="heuristic"
+        "--bot", choices=("random", "heuristic", "heuristic-v2", "trained-v2", "checkpoint", "alphazero"), default="heuristic"
     )
     serve_parser.add_argument(
         "--checkpoint", help="load a trained policy so it can be selected in the UI"
@@ -126,6 +144,17 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="continue training from --checkpoint (games are additional)",
     )
+
+    rl_parser = commands.add_parser(
+        "train-rl",
+        help="improve heuristic-v2 weights and search by game outcomes",
+    )
+    rl_parser.add_argument("--state", default="outputs/azul-rl-state.json")
+    rl_parser.add_argument("--best", default="outputs/azul-rl-best.json")
+    rl_parser.add_argument("--seconds", type=float, default=600.0)
+    rl_parser.add_argument("--seed", type=int, default=20261212)
+    rl_parser.add_argument("--pairs", type=int, default=6)
+    rl_parser.add_argument("--target-win-rate", type=float, default=0.8)
     return parser
 
 
@@ -243,6 +272,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             resume_from=args.checkpoint if args.resume else None,
         )
         print(json.dumps(asdict(summary), indent=2))
+        return 0
+
+    if args.command == "train-rl":
+        from .rl_training import train_policy_search
+
+        summary = train_policy_search(
+            state_path=args.state,
+            best_path=args.best,
+            seconds=args.seconds,
+            seed=args.seed,
+            paired_seeds=args.pairs,
+            target_win_rate=args.target_win_rate,
+            progress_callback=lambda event: print(json.dumps(event), flush=True),
+        )
+        print(json.dumps(summary, indent=2))
         return 0
 
     raise AssertionError("unhandled command")
