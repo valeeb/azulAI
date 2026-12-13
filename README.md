@@ -38,7 +38,8 @@ See azul_fast/README.md for the API.
 
 With `azul_fast` installed, the `alphazero` bot is available in `play`,
 `evaluate` and `serve`. It is a self-play-trained network plus tree search
-and wins 99.7% of seat-swapped games against heuristic-v2. See ALPHAZERO.md.
+and wins 99.7% of seat-swapped games against the baseline heuristic-v2 policy
+(not the separately trained `trained-v2` bot). See ALPHAZERO.md.
 
     python -m azul_ai serve --bot alphazero
 

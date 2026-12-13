@@ -30,14 +30,14 @@ class AlphaZeroAgent:
     """Search bot on the Rust engine: rebuilds the position from the public GameState and runs a short search."""
 
     def __init__(self, net, sims: int = 128) -> None:
-        import azul_fast
+        azul_fast = _fast_extension()
 
         self.net = net
         self.sims = sims
         self.bot = azul_fast.Bot(net, sims=sims)   # keeps an exact evaluation cache across moves of a round
 
     def select_action(self, state: GameState, actions: Sequence[Action]) -> Action:
-        import azul_fast
+        azul_fast = _fast_extension()
 
         if len(actions) == 1:
             return actions[0]
@@ -47,10 +47,26 @@ class AlphaZeroAgent:
 
 
 def load_net(path_or_bytes):
+    azul_fast = _fast_extension()
+
+    data = (
+        path_or_bytes
+        if isinstance(path_or_bytes, (bytes, bytearray))
+        else Path(path_or_bytes).read_bytes()
+    )
+    return azul_fast.AzNet(bytes(data))
+
+
+def _fast_extension():
     import azul_fast
 
-    data = path_or_bytes if isinstance(path_or_bytes, (bytes, bytearray)) else open(path_or_bytes, "rb").read()
-    return azul_fast.AzNet(bytes(data))
+    required = ("AzNet", "Bot", "FastGame")
+    if any(not callable(getattr(azul_fast, name, None)) for name in required):
+        raise ImportError(
+            "the compiled azul_fast extension is unavailable; install it with "
+            "`pip install ./azul_fast`"
+        )
+    return azul_fast
 
 
 def opponent_factory(name: str):

@@ -11,6 +11,9 @@ seat-swapped games at 1,024 search steps per move:
 | heuristic-v2 | 997–0–3 | 99.7% | 59.6 vs 39.5 (+20.1) |
 | heuristic | 400–0–0 | 100% | 60.4 vs 40.3 (+20.1) |
 
+The heuristic-v2 comparison uses the documented baseline weights and search
+settings; it does not compare against the separately trained `trained-v2` bot.
+
 With the same network, playing strength grows with search: against heuristic-v2
 an earlier network won 83% at 32 steps, 93% at 128 and 97–98% at 2,048. A move
 at 1,024 steps takes about 2 ms on an Apple M-series laptop.

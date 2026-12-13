@@ -7,6 +7,11 @@ import random
 import pytest
 
 azul_fast = pytest.importorskip("azul_fast")
+if any(
+    not callable(getattr(azul_fast, name, None))
+    for name in ("AzNet", "Bot", "FastGame")
+):
+    pytest.skip("the compiled azul_fast extension is unavailable", allow_module_level=True)
 
 from azul_ai.alphazero.evaluate import DEFAULT_WEIGHTS, AlphaZeroAgent, load_net  # noqa: E402
 from azul_ai.evaluation import play_game  # noqa: E402

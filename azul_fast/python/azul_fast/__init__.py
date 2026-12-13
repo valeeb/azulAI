@@ -27,7 +27,7 @@ def to_game_state(game: FastGame):
         result = GameResult(r["scores_before_bonuses"], r["endgame_bonuses"], r["final_scores"],
                             r["completed_rows"], tuple(r["winners"]))
     return GameState(
-        seed=0, rng_state=(3, tuple(words) + (index,), None), players=players,
+        seed=s["seed"], rng_state=(3, tuple(words) + (index,), None), players=players,
         factories=tuple(tuple(f) for f in s["factories"]), center=tuple(s["center"]),
         first_player_marker_in_center=s["first_player_marker_in_center"], bag=tuple(s["bag"]),
         discard=tuple(s["discard"]), starting_player=s["starting_player"],
