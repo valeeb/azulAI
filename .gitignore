@@ -18,3 +18,7 @@ checkpoints/*.pth
 .vscode/
 build/
 dist/
+
+# Rust engine build output
+azul_fast/target/
+azul_fast/python/azul_fast/*.so

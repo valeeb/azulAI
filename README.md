@@ -21,6 +21,19 @@ For the Jupyter training and evaluation notebooks, install both optional extras:
 Python 3.8 or newer is supported. Import the engine with
 from azul_ai.game import new_game, legal_actions, step.
 
+### Optional: fast Rust engine
+
+`azul_fast/` is an optional Rust implementation of the same engine, about 90 times
+faster (4 M moves per second on one core). It is bit-exact with `azul_ai.game`:
+the same seed and actions produce the same game, including every refill and
+discard-lid shuffle. It is for simulation-heavy work such as search and
+self-play. Nothing in `azul_ai` requires it. It needs a Rust toolchain:
+
+    python -m pip install ./azul_fast
+    python -m pytest azul_fast/tests
+
+See azul_fast/README.md for the API.
+
 ## Rules and reproducibility
 
 The engine supports two players, five factories, the standard 100 tiles, all
