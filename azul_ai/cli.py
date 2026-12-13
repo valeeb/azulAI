@@ -35,6 +35,17 @@ def _agent_factory(name: str, checkpoint: Optional[str], device: str,
             search_width=search["width"],
             model_opponent=search["model_opponent"],
         )
+    if name == "trained-v2":
+        policy_path = heuristic_weights or str(Path(__file__).with_name("rl_agent.json"))
+        weights, search = load_bot_config(policy_path)
+        return lambda seed: StrategicHeuristicAgent(
+            seed=seed,
+            weights=weights,
+            search_tiles=search["tiles"],
+            search_depth=search["depth"],
+            search_width=search["width"],
+            model_opponent=search["model_opponent"],
+        )
     if not checkpoint:
         raise ValueError("{} requires the matching --checkpoint flag".format(name))
     from .training import PolicyAgent, load_policy_checkpoint
@@ -51,8 +62,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
 
     play_parser = commands.add_parser("play", help="play one seeded game")
-    play_parser.add_argument("--agent-a", choices=("random", "heuristic", "heuristic-v2", "checkpoint"), default="heuristic")
-    play_parser.add_argument("--agent-b", choices=("random", "heuristic", "heuristic-v2", "checkpoint"), default="random")
+    play_parser.add_argument("--agent-a", choices=("random", "heuristic", "heuristic-v2", "trained-v2", "checkpoint"), default="heuristic")
+    play_parser.add_argument("--agent-b", choices=("random", "heuristic", "heuristic-v2", "trained-v2", "checkpoint"), default="random")
     play_parser.add_argument("--weights-a", help="heuristic-v2 weights JSON for agent A")
     play_parser.add_argument("--weights-b", help="heuristic-v2 weights JSON for agent B")
     play_parser.add_argument("--checkpoint-a")
@@ -67,8 +78,8 @@ def build_parser() -> argparse.ArgumentParser:
     replay_parser.add_argument("path")
 
     evaluate_parser = commands.add_parser("evaluate", help="run paired, seat-swapped games")
-    evaluate_parser.add_argument("--agent-a", choices=("random", "heuristic", "heuristic-v2", "checkpoint"), default="heuristic")
-    evaluate_parser.add_argument("--agent-b", choices=("random", "heuristic", "heuristic-v2", "checkpoint"), default="random")
+    evaluate_parser.add_argument("--agent-a", choices=("random", "heuristic", "heuristic-v2", "trained-v2", "checkpoint"), default="heuristic")
+    evaluate_parser.add_argument("--agent-b", choices=("random", "heuristic", "heuristic-v2", "trained-v2", "checkpoint"), default="random")
     evaluate_parser.add_argument("--weights-a", help="heuristic-v2 weights JSON for agent A")
     evaluate_parser.add_argument("--weights-b", help="heuristic-v2 weights JSON for agent B")
     evaluate_parser.add_argument("--checkpoint-a")
@@ -89,7 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve_parser.add_argument("--host", default="127.0.0.1")
     serve_parser.add_argument("--port", type=int, default=8000)
     serve_parser.add_argument(
-        "--bot", choices=("random", "heuristic", "heuristic-v2", "checkpoint"), default="heuristic"
+        "--bot", choices=("random", "heuristic", "heuristic-v2", "trained-v2", "checkpoint"), default="heuristic"
     )
     serve_parser.add_argument(
         "--checkpoint", help="load a trained policy so it can be selected in the UI"

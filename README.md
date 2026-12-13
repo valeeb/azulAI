@@ -120,9 +120,9 @@ game records are stored in the private Supabase project configured in
 `render.yaml`. The GitHub Pages workflow sends the browser to the Render API at
 `https://azul-ai-api-valeeb.onrender.com`.
 
-The hosted table defaults to the trained `heuristic-v2` policy bundled at
-`azul_ai/rl_agent.json`. The API still offers the original heuristic and random
-baseline in the bot picker.
+The hosted table defaults to the trained `trained-v2` policy bundled at
+`azul_ai/rl_agent.json`. The original `heuristic-v2`, heuristic, and random
+baselines remain available as separate choices in the bot picker.
 
 To deploy this repository:
 

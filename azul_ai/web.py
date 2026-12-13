@@ -78,7 +78,11 @@ def _event_for_step(result: StepResult, human_player: int, bot_name: str) -> Dic
         destination_name = "the floor"
     else:
         destination_name = "pattern line {}".format(action.destination + 1)
-    actor = "You" if event.player == human_player else bot_name.title()
+    bot_label = {
+        "heuristic-v2": "Heuristic v2 bot",
+        "trained-v2": "Trained v2 bot",
+    }.get(bot_name, bot_name.title())
+    actor = "You" if event.player == human_player else bot_label
     message = "{} (Player {}) took {} {} from {} to {}.".format(
         actor,
         event.player + 1,
@@ -220,9 +224,12 @@ class _WebApplication:
         }
         self.checkpoint_model = None
         self.heuristic_weights, self.heuristic_search = load_bot_config(
-            heuristic_weights_path or os.environ.get("AZUL_HEURISTIC_WEIGHTS")
+            heuristic_weights_path
         )
-        self.bot_options = ["heuristic", "heuristic-v2", "random"]
+        self.trained_v2_weights, self.trained_v2_search = load_bot_config(
+            str(Path(__file__).with_name("rl_agent.json"))
+        )
+        self.bot_options = ["heuristic", "heuristic-v2", "trained-v2", "random"]
         if checkpoint_path:
             from .training import PolicyAgent, load_policy_checkpoint
 
@@ -253,6 +260,15 @@ class _WebApplication:
                 search_depth=self.heuristic_search["depth"],
                 search_width=self.heuristic_search["width"],
                 model_opponent=self.heuristic_search["model_opponent"],
+            )
+        if name == "trained-v2":
+            return StrategicHeuristicAgent(
+                seed=seed,
+                weights=self.trained_v2_weights,
+                search_tiles=self.trained_v2_search["tiles"],
+                search_depth=self.trained_v2_search["depth"],
+                search_width=self.trained_v2_search["width"],
+                model_opponent=self.trained_v2_search["model_opponent"],
             )
         if name == "checkpoint" and self.checkpoint_model is not None:
             return self.PolicyAgent(
@@ -320,7 +336,11 @@ class _WebApplication:
             "seed": session.seed,
             "starting_player": session.initial_starting_player,
             "human_player": session.human_player,
-            "bot_name": session.bot_name,
+            # Keep the existing database enum compatible while distinguishing the
+            # trained policy in bot_version for restore and analytics.
+            "bot_name": (
+                "heuristic-v2" if session.bot_name == "trained-v2" else session.bot_name
+            ),
             "engine_version": __version__,
             "dataset_version": DATASET_VERSION,
             "bot_version": "{}:{}".format(__version__, session.bot_name),
@@ -359,6 +379,9 @@ class _WebApplication:
             starting_player = int(record["starting_player"])
             human_player = int(record["human_player"])
             bot_name = str(record["bot_name"])
+            bot_version = str(record.get("bot_version", ""))
+            if bot_name == "heuristic-v2" and bot_version.endswith(":trained-v2"):
+                bot_name = "trained-v2"
             game_id = str(record["game_id"])
             max_actions = int(record["max_actions"])
             action_records = record["actions"]
