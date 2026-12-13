@@ -235,7 +235,7 @@
       .reduce((sum, value) => sum + value, 0);
   }
 
-  function renderFloor(player) {
+  function renderFloor(player, interactive) {
     const floorContents = [];
     if (player.marker_on_floor) floorContents.push({ marker: true });
     player.floor_tiles.forEach((color) => floorContents.push({ color }));
@@ -252,7 +252,12 @@
     }
     const count = floorContents.length;
     const penalty = floorPenalty(count);
-    return `<div class="floor-section"><div class="floor-header"><span>Floor line</span><span class="penalty-total">${count ? penalty + " points" : "clear"}</span></div><div class="floor-spaces">${cells.join("")}</div><div class="floor-legend">Penalties: −1, −1, −2, −2, −2, −3, −3</div></div>`;
+    const legal = selection && legalFor(selection.source, selection.color).some((action) => action.destination === 5);
+    const enabled = interactive && gameState.human_turn && !busy && legal;
+    const contents = `<span class="floor-header"><span>Floor line</span><span class="penalty-total">${count ? penalty + " points" : "clear"}</span></span><span class="floor-spaces">${cells.join("")}</span><span class="floor-legend">Penalties: −1, −1, −2, −2, −2, −3, −3</span>`;
+    if (!interactive) return `<div class="floor-section">${contents}</div>`;
+    const description = enabled ? "Send selected tiles to floor" : "Floor line";
+    return `<button type="button" class="floor-section floor-button${enabled ? " available" : ""}" data-destination="5" aria-label="${description}, ${Math.min(count, 7)}/7 spaces filled" ${enabled ? "" : "disabled"}>${contents}</button>`;
   }
 
   function renderPlayers() {
@@ -266,7 +271,7 @@
         const role = player.is_human ? "You" : titleCase(gameState.bot_name);
         const starter = gameState.starting_player === player.index ? " · starts" : "";
         const interactive = player.is_human;
-        return `<article class="${classes.join(" ")}"><div class="player-card-heading"><div class="player-label">Player ${player.index + 1}<span class="player-role">${role}${starter}</span></div><div class="player-score">${player.score}<small>pts</small></div></div><div class="board-main"><div><p class="board-subtitle">Wall</p>${renderWall(player)}</div><div><p class="board-subtitle">Pattern lines</p><div class="line-list">${renderPatternLines(player, interactive)}</div></div></div>${renderFloor(player)}</article>`;
+        return `<article class="${classes.join(" ")}"><div class="player-card-heading"><div class="player-label">Player ${player.index + 1}<span class="player-role">${role}${starter}</span></div><div class="player-score">${player.score}<small>pts</small></div></div><div class="board-main"><div><p class="board-subtitle">Wall</p>${renderWall(player)}</div><div><p class="board-subtitle">Pattern lines</p><div class="line-list">${renderPatternLines(player, interactive)}</div></div></div>${renderFloor(player, interactive)}</article>`;
       })
       .join("");
   }
@@ -361,8 +366,8 @@
     }
     elements.turn.textContent = "Your turn";
     elements.instructions.textContent = selection
-      ? "Tap a green row on your board to place the tiles, or send them to the floor."
-      : "Select a color from a factory or the center, then tap a pattern row on your board.";
+      ? "Tap a green row or the floor on your board to place the tiles."
+      : "Select a color from a factory or the center, then tap a pattern row or the floor on your board.";
   }
 
   function render() {

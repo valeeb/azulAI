@@ -126,7 +126,7 @@ Load a trained checkpoint so it can be selected as your opponent in the table:
 
 The server prints its local URL, normally http://127.0.0.1:8000. In the page,
 choose your seat and starting player, select a color from a factory or the
-center, then tap a pattern row on your board or send the tiles to your floor.
+center, then tap a pattern row or the floor on your board.
 The row controls show how many spaces are filled. The page adapts to phone
 screens and shows both walls, pattern lines, floor tiles, scores, factories,
 center, and the recent turn log. Public web games use server-generated seeds and never send
