@@ -10,6 +10,7 @@ azul_fast = pytest.importorskip("azul_fast")
 
 def same(fast, state):
     s = fast.snapshot()
+    assert s["seed"] == state.seed
     for p, board in enumerate(state.players):
         q = s["players"][p]
         assert tuple(map(tuple, q["wall"])) == board.wall
@@ -70,6 +71,7 @@ def test_round_trip_conversion():
     fast = azul_fast.FastGame.from_state(state)
     same(fast, state)
     back = azul_fast.to_game_state(fast)
+    assert back.seed == state.seed
     assert back.players == state.players and back.bag == state.bag and back.rng_state == state.rng_state
     # continuing from the converted state stays identical, including refills
     while not state.game_over:
@@ -77,6 +79,15 @@ def test_round_trip_conversion():
         state = step(state, a).state
         fast.step((a.source, a.color, a.destination))
         same(fast, state)
+
+
+@pytest.mark.parametrize("seed", [-17, 0, 2**64 - 1])
+def test_signed_seed_round_trip(seed):
+    state = new_game(seed=seed)
+    fast = azul_fast.FastGame.from_state(state)
+    same(fast, state)
+    assert azul_fast.to_game_state(fast).seed == seed
+    same(azul_fast.FastGame(seed), state)
 
 
 def test_illegal_action_rejected():

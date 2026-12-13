@@ -10,6 +10,7 @@ use pyo3::types::{PyDict, PyTuple};
 #[derive(Clone)]
 pub struct FastGame {
     pub g: Game,
+    pub seed: i128,
 }
 
 fn act(t: (u8, u8, u8)) -> Action {
@@ -20,11 +21,13 @@ fn act(t: (u8, u8, u8)) -> Action {
 impl FastGame {
     #[new]
     #[pyo3(signature = (seed=0, starting_player=0))]
-    fn new(seed: u64, starting_player: u8) -> PyResult<Self> {
+    fn new(seed: i128, starting_player: u8) -> PyResult<Self> {
         if starting_player > 1 {
             return Err(PyValueError::new_err("starting_player must be 0 or 1"));
         }
-        Ok(FastGame { g: Game::new(seed, starting_player) })
+        let engine_seed = u64::try_from(seed.unsigned_abs())
+            .map_err(|_| PyValueError::new_err("seed magnitude must not exceed 2^64 - 1"))?;
+        Ok(FastGame { g: Game::new(engine_seed, starting_player), seed })
     }
 
     /// Build from an `azul_ai.game.GameState` (any point in a game, including its RNG state).
@@ -67,7 +70,7 @@ impl FastGame {
         let cen: Vec<u8> = state.getattr("center")?.extract()?;
         let mut center = [0u8; NC];
         center.copy_from_slice(&cen);
-        let seed: i64 = state.getattr("seed")?.extract().unwrap_or(0);
+        let seed: i128 = state.getattr("seed")?.extract()?;
         let game_over: bool = state.getattr("game_over")?.extract()?;
         if game_over {
             return Err(PyValueError::new_err("game is already over"));
@@ -88,9 +91,10 @@ impl FastGame {
                 bag: state.getattr("bag")?.extract()?,
                 discard: state.getattr("discard")?.extract()?,
                 rng,
-                seed: seed.unsigned_abs(),
+                seed: seed.unsigned_abs() as u64,
                 result: None,
             },
+            seed,
         })
     }
 
@@ -193,6 +197,7 @@ impl FastGame {
         d.set_item("first_player_marker_in_center", p.marker_center)?;
         d.set_item("bag", self.g.bag.clone())?;
         d.set_item("discard", self.g.discard.clone())?;
+        d.set_item("seed", self.seed)?;
         d.set_item("starting_player", p.starting)?;
         d.set_item("next_starting_player", p.next_starting)?;
         d.set_item("current_player", p.current)?;
