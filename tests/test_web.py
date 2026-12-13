@@ -1,12 +1,19 @@
 import io
+import sys
+import types
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from azul_ai.web import WebError, _handler_for, _WebApplication
 
 
 class WebApplicationTests(unittest.TestCase):
+    def test_missing_rust_extension_disables_alphazero(self):
+        with patch.dict(sys.modules, {"azul_fast": types.ModuleType("azul_fast")}):
+            app = _WebApplication("heuristic", None, "cpu", max_actions=3)
+        self.assertNotIn("alphazero", app.bot_options)
+
     def test_game_flow_hides_private_state_and_honors_watchdog(self):
         app = _WebApplication("random", None, "cpu", max_actions=3)
         state = app.create_game({"seed": 31, "human_player": 0})

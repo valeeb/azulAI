@@ -2,7 +2,7 @@
 name = "azul_fast"
 version = "0.1.0"
 edition = "2021"
-description = "Fast Rust engine for azulAI (bit-exact with azul_ai.game)"
+description = "Fast Rust engine and search bot for azulAI (bit-exact with azul_ai.game)"
 license = "MIT"
 
 [lib]
@@ -14,7 +14,7 @@ default = ["python"]
 python = ["dep:pyo3"]
 
 [dependencies]
-pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39"], optional = true }
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39", "multiple-pymethods"], optional = true }
 
 [profile.release]
 opt-level = 3

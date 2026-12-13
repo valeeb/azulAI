@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "azul-fast"
 version = "0.1.0"
-description = "Fast Rust engine for azulAI: bit-exact with azul_ai.game"
+description = "Fast Rust engine for azulAI: bit-exact engine, search bot and self-play"
 requires-python = ">=3.9"
 license = {text = "MIT"}
 
